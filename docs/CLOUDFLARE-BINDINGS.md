@@ -26,10 +26,10 @@
 | 场景 | 行为 |
 |---|---|
 | 第一次部署（账号里没有这些资源） | 自动创建 D1 `edgepress`、KV `edgepress-cache`、R2 `edgepress` |
-| KV 名称想改成 `edgepress` | 控制台 → Workers & Pages → KV → 改名即可（按 ID 绑定，改名不影响任何功能，后续部署照常继承） |
+| KV 名称想改成 `edgepress` | 设构建环境变量 `KV_NAME=edgepress`（脚本会创建或复用该命名空间并绑定）；也可以部署后在控制台把 `edgepress-cache` 改名，改名不影响绑定 |
 | 第二次及以后部署 | 继承 Worker 上已有的绑定；如果 Worker 上没有，就按名字复用同名资源，**不会重复创建、不会清空数据** |
 | 账号里已有同名 D1 / 桶 | 直接复用（按 `database_name` / `bucket_name` 匹配） |
-| KV 名称规则 | `wrangler` 的 KV 绑定没有名称字段，自动创建时固定为 `<Worker 名>-cache`，即 `edgepress-cache` |
+| KV 名称规则 | KV 绑定没有名称字段；wrangler 自动创建时固定叫 `<Worker 名>-cache`（`edgepress-cache`），且**不会按名字认领已有命名空间**，重名会报 `10014`。`npm run deploy` 会先按标题查一遍，查到就注入 id 复用，不会重复创建 |
 | 账号未开通 R2 | 部署前自动检测并跳过 `STORAGE`（仍然一次部署成功）；媒体库不可用，其他功能正常；开通 R2 后重新部署即可 |
 | 已经手动填了 `database_id` / `id` | 完全跳过自动创建，行为与以前一致 |
 
@@ -38,11 +38,12 @@
 部署命令只有一条，R2 由脚本自动判断，不需要为“有没有 R2”准备两套命令。
 需要强制控制时加环境变量（在构建环境里配置即可）：
 
-| `R2_MODE` | 行为 |
+| 环境变量 | 行为 |
 |---|---|
-| 不设置 / `auto` | 探测账号能力：不可用则跳过 `STORAGE`，可用则正常绑定 |
-| `keep` | 始终保留 `STORAGE`（账号确实有 R2，只是构建 token 列表权限不足时用） |
-| `skip` | 始终不绑定 `STORAGE`（确定不用媒体库，省一次探测） |
+| `R2_MODE=auto`（默认） | 探测账号能力：不可用则跳过 `STORAGE`，可用则正常绑定 |
+| `R2_MODE=keep` | 始终保留 `STORAGE`（账号确实有 R2，只是构建 token 列表权限不足时用） |
+| `R2_MODE=skip` | 始终不绑定 `STORAGE`（确定不用媒体库，省一次探测） |
+| `KV_NAME=edgepress` | KV 命名空间使用该标题：存在则复用，不存在则创建后绑定 |
 
 > 部署命令必须是 `npm run deploy`。`npx wrangler deploy` 不会自动创建资源，
 > 在配置没有 ID 时会失败或在没有绑定的情况下部署——这正是“每次重新部署绑定就没了”的原因。

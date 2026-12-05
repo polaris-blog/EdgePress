@@ -24,7 +24,7 @@ EdgePress 的目标是：**普通用户只需要 GitHub 与 Cloudflare 账号，
 | 资源 | 自动创建的名称 | 说明 |
 |---|---|---|
 | D1 | `edgepress` | 必需；首次部署后打开站点会进入初始化向导 |
-| KV | `edgepress-cache` | 缓存用，缺失也能运行；可在控制台改名为 `edgepress`（不影响绑定） |
+| KV | `edgepress-cache` | 缓存用，缺失也能运行；想叫 `edgepress` 可设构建变量 `KV_NAME=edgepress` |
 | R2 | `edgepress` | 可选；账号未开通 R2 时部署前自动跳过该绑定，媒体库不可用但站点正常 |
 
 之后的每次部署都会继承 Worker 上已有的绑定，不会重复创建，也不会清空数据。
