@@ -4,7 +4,6 @@ import {
   Button,
   Dialog,
   Input,
-  InputArea,
   LayerCard,
   Loader,
   Select,
@@ -28,6 +27,14 @@ interface ThemesResponse {
   canManage: boolean;
 }
 
+const MAX_THEME_ZIP = 5 * 1024 * 1024;
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+}
+
 export default function ThemesPage() {
   const toast = useToast();
   const [items, setItems] = useState<ThemeInfo[]>([]);
@@ -37,7 +44,8 @@ export default function ThemesPage() {
   const [config, setConfig] = useState<Record<string, string | number | boolean>>({});
   const [savingConfig, setSavingConfig] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
-  const [packageText, setPackageText] = useState("");
+  const [packageFile, setPackageFile] = useState<File | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ThemeInfo | null>(null);
 
@@ -90,20 +98,37 @@ export default function ThemesPage() {
     }
   }
 
-  async function install() {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(packageText);
-    } catch {
-      toast("主题包不是合法 JSON", "error");
+  function closeInstall() {
+    setInstallOpen(false);
+    setPackageFile(null);
+    setDragOver(false);
+  }
+
+  function pickFile(file: File | null | undefined) {
+    if (!file) return;
+    if (!/\.zip$/i.test(file.name)) {
+      toast("请选择 .zip 主题包", "error");
       return;
     }
+    if (file.size > MAX_THEME_ZIP) {
+      toast("主题包超过 5MB 限制", "error");
+      return;
+    }
+    setPackageFile(file);
+  }
+
+  async function install() {
+    if (!packageFile) {
+      toast("请选择 ZIP 主题包", "error");
+      return;
+    }
+    const form = new FormData();
+    form.append("file", packageFile);
     setInstalling(true);
     try {
-      await api("/admin/themes/install", { method: "POST", body: parsed });
+      await api("/admin/themes/install", { method: "POST", form });
       toast("主题已安装（默认停用）");
-      setInstallOpen(false);
-      setPackageText("");
+      closeInstall();
       await load();
     } catch (cause) {
       toast(cause instanceof ApiError ? cause.message : "安装失败", "error");
@@ -130,7 +155,7 @@ export default function ThemesPage() {
     <div className="flex flex-col gap-5">
       <PageHeader
         title="主题"
-        description="主题由 theme.json 与模板文件组成，切换后立即生效并自动清理缓存。"
+        description="主题以 ZIP 包上传安装，切换后立即生效并自动清理缓存。"
         actions={
           <>
             <Button variant="ghost" icon={<ArrowClockwise size={15} />} onClick={load}>
@@ -148,8 +173,8 @@ export default function ThemesPage() {
 
       <div className="rounded-lg border border-kumo-line bg-kumo-tint px-4 py-3 text-xs leading-relaxed text-kumo-subtle">
         当前主题：<strong className="text-kumo-strong">{active?.name ?? "未知"}</strong>。主题模板与资源保存在 D1 中，
-        切换与配置修改无需重新部署 Worker。自定义主题包为包含 <code className="ep-mono">theme.json</code> 与
-        <code className="ep-mono"> templates/</code> 的 JSON 文件。
+        切换与配置修改无需重新部署 Worker。自定义主题包为包含 <code className="ep-mono">theme.json</code>、
+        <code className="ep-mono">templates/</code> 与 <code className="ep-mono">assets/</code> 的 ZIP 压缩包。
       </div>
 
       {loading ? (
@@ -253,26 +278,60 @@ export default function ThemesPage() {
         </Dialog>
       </Dialog.Root>
 
-      <Dialog.Root open={installOpen} onOpenChange={setInstallOpen}>
-        <Dialog size="xl" className="p-6">
-          <Dialog.Title className="text-lg font-semibold text-kumo-strong">安装主题包</Dialog.Title>
+      <Dialog.Root open={installOpen} onOpenChange={(open) => (open ? setInstallOpen(true) : closeInstall())}>
+        <Dialog size="lg" className="p-6">
+          <Dialog.Title className="text-lg font-semibold text-kumo-strong">安装主题包（ZIP）</Dialog.Title>
           <Dialog.Description className="mt-1 text-xs text-kumo-subtle">
-            粘贴主题 JSON（包含 id、name、version、templates、files、settings）。安装后默认停用，需手动启用。
+            上传包含 <code className="ep-mono">theme.json</code> 与模板、资源的 ZIP 压缩包。安装后默认停用，需手动启用。
           </Dialog.Description>
-          <InputArea
-            label="主题包 JSON"
-            value={packageText}
-            onChange={(event) => setPackageText(event.target.value)}
-            minRows={14}
-            maxRows={22}
-            className="mt-4 font-mono text-xs"
-            placeholder={'{\n  "id": "my-theme",\n  "name": "My Theme",\n  "version": "1.0.0",\n  "templates": { "index": "templates/index.html" },\n  "files": { "templates/index.html": "..." }\n}'}
-          />
+          <label
+            htmlFor="theme-zip-input"
+            onDragOver={(event) => {
+              event.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragOver(false);
+              pickFile(event.dataTransfer.files?.[0]);
+            }}
+            className={`mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center transition-colors ${
+              dragOver ? "border-kumo-brand bg-kumo-tint" : "border-kumo-line bg-kumo-control hover:bg-kumo-tint"
+            }`}
+          >
+            <UploadSimple size={22} className="text-kumo-brand" />
+            <span className="text-sm text-kumo-default">点击选择或拖拽 ZIP 主题包到此处</span>
+            <span className="text-[11px] text-kumo-subtle">
+              根目录需包含 theme.json（也可打包单个主题目录）；仅支持文本文件，最大 5MB
+            </span>
+            <input
+              id="theme-zip-input"
+              type="file"
+              accept=".zip,application/zip,application/x-zip-compressed"
+              className="sr-only"
+              onChange={(event) => {
+                pickFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          {packageFile && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-kumo-line bg-kumo-recessed px-3 py-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm text-kumo-default">{packageFile.name}</p>
+                <p className="text-[11px] text-kumo-subtle">{formatSize(packageFile.size)}</p>
+              </div>
+              <Button size="sm" variant="ghost" onClick={() => setPackageFile(null)}>
+                移除
+              </Button>
+            </div>
+          )}
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setInstallOpen(false)}>
+            <Button variant="secondary" onClick={closeInstall}>
               取消
             </Button>
-            <Button variant="primary" loading={installing} onClick={install}>
+            <Button variant="primary" loading={installing} disabled={!packageFile} onClick={install}>
               校验并安装
             </Button>
           </div>

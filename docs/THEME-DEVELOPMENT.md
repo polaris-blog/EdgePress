@@ -73,30 +73,35 @@ themes/default/
 
 ## 上传安装（无需 R2）
 
-后台 **主题 → 安装主题** 接受一个 JSON 主题包，即 `theme.json` 加上 `files`：
+后台 **主题 → 安装主题** 接受一个 **ZIP 主题包**：
 
-```json
-{
-  "id": "my-theme",
-  "name": "My Theme",
-  "version": "1.0.0",
-  "templates": { "index": "templates/index.html" },
-  "files": {
-    "templates/layout.html": "<!doctype html>...",
-    "templates/index.html": "{% extends \"templates/layout.html\" %}...",
-    "assets/style.css": "body{...}"
-  },
-  "settings": {},
-  "defaults": {}
-}
+```
+my-theme.zip
+├── theme.json
+├── templates/
+│   ├── layout.html
+│   └── index.html
+└── assets/
+    └── style.css
+```
+
+- ZIP 根目录可以直接是上述文件；也支持只打包一层主题目录（`my-theme/theme.json` 等），安装时会自动去掉该前缀。
+- 只接受文本文件（UTF-8 的 HTML/CSS/JS/JSON）；图片等二进制请放在 `/static/` 或媒体库，不要在主题包里携带。
+- `__MACOSX/`、`.DS_Store` 等系统附加文件会被忽略。
+
+开发时可直接用脚本打包：
+
+```bash
+node scripts/pack-theme.mjs themes/my-theme dist/my-theme.zip
 ```
 
 安装时校验：
 
-- `id` 2–40 位字母/数字/`-`/`_`
+- ZIP 结构完整（stored / deflate），压缩包 ≤ 5MB、解压后 ≤ 4MB、条目 ≤ 400
+- `theme.json` 为合法 JSON 对象，`id` 2–40 位字母/数字/`-`/`_`
 - 必须提供 `index` 且映射文件存在
-- 单文件内容为字符串，总大小 ≤ 600KB
-- 路径不能包含 `..` 或以 `/` 开头
+- 文件为 UTF-8 文本，总大小 ≤ 600KB
+- 路径不能包含 `..`、空段或以 `/` 开头
 - 设置项类型合法
 
 安装后默认**停用**，需要在后台手动启用。启用会验证模板完整性、清理缓存并递增内容版本号。

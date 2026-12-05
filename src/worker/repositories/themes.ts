@@ -4,6 +4,7 @@ import { all, first, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { BUILTIN_THEMES, DEFAULT_THEME } from "../theme/builtin";
 import { clearTemplateCache } from "../theme/engine";
+import { readThemeZip } from "../theme/package";
 import { cacheDelete, cacheGet, cachePut } from "../services/cache";
 import { getSettings, saveSettings } from "./settings";
 
@@ -278,6 +279,12 @@ export async function updateThemeConfig(env: Env, id: string, config: ThemeConfi
   await cacheDelete(env.CACHE, [THEME_CACHE_KEY]);
   clearTemplateCache();
   return resolved;
+}
+
+/** Installs a `.zip` theme package (theme.json + templates/assets). */
+export async function installThemeZip(env: Env, archive: ArrayBuffer): Promise<ThemePackage> {
+  const { manifest, files } = await readThemeZip(archive);
+  return installTheme(env, { ...manifest, files });
 }
 
 export async function installTheme(env: Env, input: unknown): Promise<ThemePackage> {

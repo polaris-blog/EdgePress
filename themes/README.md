@@ -22,7 +22,7 @@ default/
     └── style.css
 ```
 
-内置主题在构建时由 `src/worker/theme/builtin.ts` 打包进 Worker，并在初始化时写入 D1。后台上传主题时使用“主题包 JSON”（包含清单与全部文件内容）。
+内置主题在构建时由 `src/worker/theme/builtin.ts` 打包进 Worker，并在初始化时写入 D1。后台上传主题时使用 **ZIP 主题包**，即把 `theme.json`、`templates/` 与 `assets/` 直接压缩成 `.zip`。
 
 > **修改内置主题必须同时提升 `theme.json` 的 `version`。**
 > 已安装的站点在 D1 里保存着主题文件副本，`syncBuiltinThemes()` 只在版本号变化时重新写入。
@@ -31,10 +31,10 @@ default/
 ## 生成主题包（开发者工具）
 
 ```bash
-node scripts/bundle-theme.mjs themes/default > /tmp/default-theme.json
+node scripts/pack-theme.mjs themes/default dist/default.zip
 ```
 
-然后把 `/tmp/default-theme.json` 粘贴到后台 **主题 → 安装主题**。主题包只包含文本文件，不包含图片二进制；总大小限制 600KB。
+然后在后台 **主题 → 安装主题** 上传该 ZIP。也可以直接用系统压缩工具把主题目录内容压成 ZIP（根目录含 `theme.json`，或只打包一层主题目录）。主题包只包含文本文件，不包含图片二进制；文本总大小限制 600KB，ZIP 压缩后不超过 5MB。
 
 ## 文档
 

@@ -5,7 +5,7 @@ import { canManageSite, currentUser } from "../../middleware/auth";
 import {
   activateTheme,
   deleteTheme,
-  installTheme,
+  installThemeZip,
   listThemes,
   seedThemes,
   updateThemeConfig,
@@ -36,21 +36,27 @@ themes.post("/seed", async (c) => {
   return ok(c, { reseeded: true });
 });
 
+const MAX_THEME_ARCHIVE = 5 * 1024 * 1024;
+
 themes.post("/install", async (c) => {
-  let raw: unknown;
+  let body: Record<string, unknown>;
   try {
-    raw = await c.req.json();
+    body = (await c.req.parseBody()) as Record<string, unknown>;
   } catch {
-    return fail(c, "主题包必须是 JSON。", 400);
+    return fail(c, "上传请求格式无效，请使用表单方式上传 ZIP 主题包。", 400);
   }
+  const file = body.file;
+  if (!(file instanceof File)) return fail(c, "请选择 ZIP 主题包文件。", 400);
+  if (file.size === 0) return fail(c, "上传的 ZIP 文件为空。", 400);
+  if (file.size > MAX_THEME_ARCHIVE) return fail(c, "主题包超过 5MB 限制。", 413);
   try {
-    const pkg = await installTheme(c.env, raw);
+    const pkg = await installThemeZip(c.env, await file.arrayBuffer());
     await addAuditLog(c.env, {
       userId: currentUser(c).id,
       action: "theme.installed",
       targetType: "theme",
       targetId: pkg.id,
-      detail: `${pkg.name} ${pkg.version}`,
+      detail: `${pkg.name} ${pkg.version} (${file.name})`,
     });
     return ok(c, { id: pkg.id, name: pkg.name, version: pkg.version }, 201);
   } catch (error) {
