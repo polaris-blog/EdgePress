@@ -7,11 +7,12 @@
   "scripts": {
     "dev": "wrangler dev --config wrangler.dev.jsonc",
     "dev:admin": "vite",
-    "build": "vite build && node scripts/copy-public.mjs",
+    "build": "node scripts/check-bindings.mjs && vite build && node scripts/copy-public.mjs",
     "build:worker": "wrangler deploy --dry-run --outdir .wrangler/build",
     "check": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "deploy": "wrangler deploy"
+    "preflight": "node scripts/check-bindings.mjs",
+    "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
     "@cf-wasm/quickjs": "0.3.0",

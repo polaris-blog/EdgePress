@@ -20,13 +20,10 @@
 3. 构建配置：
    - Root directory：`/`
    - Build command：`npm run build`
-   - Deploy command：`npx wrangler deploy`
-4. 首次部署成功后，在 Worker → **Settings → Bindings** 添加：
-   - **D1 database**：变量名 `DB`（必需）
-   - **KV namespace**：变量名 `CACHE`（推荐）
-   - **R2 bucket**：变量名 `STORAGE`（可选，媒体上传需要）
-5. 重新部署（Deploy latest / Retry deployment），使绑定生效。
-6. 打开你的 Worker 域名，自动跳转到 `/admin/setup`，在浏览器中完成环境检查、管理员创建与站点初始化。
+   - Deploy command：`npm run deploy`
+4. 点击部署。**首次部署会自动在你的账号里创建 D1、KV、R2**（名称见 `wrangler.jsonc`，未开通 R2 时自动跳过该绑定），
+   之后的每次部署自动复用，不需要去控制台建资源，也不会被覆盖。
+5. 打开你的 Worker 域名，自动跳转到 `/admin/setup`，在浏览器中完成环境检查、管理员创建与站点初始化。
 
 详细步骤、截图对应的 Dashboard 路径与常见问题见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 与 [docs/CLOUDFLARE-BINDINGS.md](docs/CLOUDFLARE-BINDINGS.md)。
 
@@ -100,7 +97,7 @@ npx wrangler dev --config wrangler.dev.jsonc
 ```
 
 - `wrangler.dev.jsonc` 仅用于本地，声明本地 D1/KV/R2 模拟绑定。
-- 生产 `wrangler.jsonc` 不声明数据库、KV、R2 绑定，绑定以 Cloudflare Dashboard 为准。
+- 生产 `wrangler.jsonc` 只写绑定名，`npm run deploy` 会自动创建并复用 D1 / KV / R2；Dashboard 里改的绑定会被部署覆盖。
 - 其他命令：`npm run check`（类型检查）、`npm test`（单元测试）、`npm run build`。
 
 ---

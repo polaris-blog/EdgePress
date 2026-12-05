@@ -58,6 +58,8 @@ desktop.ini
 
 # ---- 本地临时文件 ----
 *.local
+# `npm run deploy` 在 R2 不可用时生成的临时配置
+/wrangler.deploy.jsonc
 /tmp/
 /.tmp-*/
 # 后台「导出备份」的默认文件名（edgepress-backup-YYYY-MM-DD.json/.sql）

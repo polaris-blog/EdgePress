@@ -5,9 +5,42 @@
   "compatibility_date": "2026-06-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
-  // Bindings (D1 / KV / R2) are configured in the Cloudflare Dashboard.
-  // Do NOT add production binding IDs here: Dashboard bindings are the source
-  // of truth for Git-integrated deployments. See docs/CLOUDFLARE-BINDINGS.md.
+
+  // ---------------------------------------------------------------------------
+  // 绑定只写名字，不写 UUID —— 开箱即用，且不会被重新部署覆盖。
+  //
+  // 为什么不能靠 Dashboard：Git 集成的每次部署都执行 `wrangler deploy`，
+  // 它把本文件当作唯一事实来源，Dashboard 里添加的绑定和普通变量会被删除。
+  //
+  // 这里不写 ID 时的行为（`npm run deploy` 会带 --x-provision）：
+  //   · 首次部署：在你的账号里自动创建 D1 / KV / R2；
+  //   · 后续部署：继承 Worker 上已有的绑定，或按 database_name / bucket_name
+  //     复用同名资源，不会重复创建，也不会清空数据。
+  //
+  // 已有站点想接管现有资源，二选一：
+  //   · 把 database_name 改成你现有 D1 的名称（按名称匹配即可复用）；
+  //   · 直接填 database_id / id，填了就完全跳过自动创建。
+  // 详见 docs/CLOUDFLARE-BINDINGS.md。
+  // ---------------------------------------------------------------------------
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "edgepress"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "CACHE"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "STORAGE",
+      // 账号未开通 R2 时会自动跳过，媒体库不可用但站点正常运行。
+      "bucket_name": "edgepress"
+    }
+  ],
+
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -21,6 +54,12 @@
     "crons": ["17 * * * *"]
   },
   "vars": {
-    "ENVIRONMENT": "production"
+    "ENVIRONMENT": "production",
+    // 站点地址（Sitemap / RSS / Canonical 用），也可以留空后在后台设置页填写。
+    // "SITE_URL": "https://blog.example.com",
+
+    // 密码哈希工作因子。免费计划（每请求 10ms CPU）必须改成 "10000"，否则登录会超时；
+    // Paid 计划保持 150000。写在 Dashboard 的值会被这里覆盖，请改这一行。
+    "PBKDF2_ITERATIONS": "150000"
   }
 }

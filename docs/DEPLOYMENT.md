@@ -17,38 +17,42 @@ EdgePress 的目标是：**普通用户只需要 GitHub 与 Cloudflare 账号，
 2. 保留默认分支（通常是 `main`）。
 3. 后续向该分支推送代码即可触发自动构建。
 
-## 3. 创建 Worker 并连接 Git
+## 3. 不需要手动创建资源
 
-1. 登录 <https://dash.cloudflare.com/> → **Workers & Pages**。
-2. **Create** → **Workers** → **Connect to Git**（或 *Import a repository*）。
-3. 授权 Cloudflare GitHub App，选择 Fork 的 `EdgePress` 仓库与部署分支。
-4. 构建设置：
+`wrangler.jsonc` 只声明绑定名和资源名，D1 / KV / R2 在**首次部署时自动创建**：
+
+| 资源 | 自动创建的名称 | 说明 |
+|---|---|---|
+| D1 | `edgepress` | 必需；首次部署后打开站点会进入初始化向导 |
+| KV | `edgepress-cache` | 缓存用，缺失也能运行 |
+| R2 | `edgepress` | 可选；账号未开通 R2 时部署前自动跳过该绑定，媒体库不可用但站点正常 |
+
+之后的每次部署都会继承 Worker 上已有的绑定，不会重复创建，也不会清空数据。
+如果想接管已有资源，把 `database_name` / `bucket_name` 改成现有名称即可（详见
+[CLOUDFLARE-BINDINGS.md](CLOUDFLARE-BINDINGS.md)）。
+
+## 4. 连接 Git 并部署
+
+1. **Workers & Pages** → **Create** → **Workers** → **Connect to Git**（或 *Import a repository*）。
+2. 授权 Cloudflare GitHub App，选择 Fork 的 `EdgePress` 仓库与部署分支。
+3. 构建设置：
 
    | 字段 | 值 |
    |---|---|
    | Root directory | `/` |
    | Build command | `npm run build` |
-   | Deploy command | `npx wrangler deploy` |
+   | Deploy command | `npm run deploy` |
 
-5. 点击 **Deploy**。Cloudflare 远程构建环境会执行 `npm install` → `npm run build` → `npx wrangler deploy`。Wrangler 读取根目录 `wrangler.jsonc`，上传 Worker 与 `dist/` 静态资源。
+4. 点击 **Deploy**。远程构建会执行 `npm install` → `npm run build` → `npm run deploy`。
 
-> 首次部署不需要 D1/KV/R2 绑定也能成功；绑定完成后重新部署即可。
+> **Deploy command 必须是 `npm run deploy`。** 它等价于
+> `wrangler deploy --x-provision --x-auto-create`，负责创建并继承 D1 / KV / R2。
+> 用 `npx wrangler deploy` 时，配置文件里没有 UUID 的绑定不会自动创建，
+> 而且 Dashboard 里的绑定会被部署抹掉。
 
-## 4. 创建并绑定 Cloudflare 资源
+打开 Worker 域名，应自动跳转到 `/admin/setup`。
 
-在 Worker → **Settings → Bindings** 添加，变量名必须严格一致：
-
-| 资源 | 是否必需 | 绑定变量名 | 创建位置 |
-|---|---|---|---|
-| D1 | **必需** | `DB` | Workers & Pages → D1 SQL Database → Create |
-| KV | 推荐 | `CACHE` | Workers & Pages → KV → Create namespace |
-| R2 | 可选 | `STORAGE` | R2 Object Storage → Create bucket |
-
-保存绑定后点击 **Deployments → Deploy latest** 或重新触发构建，确保新版本持有绑定。打开 Worker 域名，应自动跳转到 `/admin/setup`。
-
-详见 [CLOUDFLARE-BINDINGS.md](CLOUDFLARE-BINDINGS.md)。
-
-## 5. 环境变量与 Secrets
+## 5. 环境变量与 Secrets（写在 wrangler.jsonc 的 vars）
 
 EdgePress 不要求任何 Secret 才能启动。
 
