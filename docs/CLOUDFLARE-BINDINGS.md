@@ -26,8 +26,10 @@
 | 场景 | 行为 |
 |---|---|
 | 第一次部署（账号里没有这些资源） | 自动创建 D1 `edgepress`、KV `edgepress-cache`、R2 `edgepress` |
+| KV 名称想改成 `edgepress` | 控制台 → Workers & Pages → KV → 改名即可（按 ID 绑定，改名不影响任何功能，后续部署照常继承） |
 | 第二次及以后部署 | 继承 Worker 上已有的绑定；如果 Worker 上没有，就按名字复用同名资源，**不会重复创建、不会清空数据** |
 | 账号里已有同名 D1 / 桶 | 直接复用（按 `database_name` / `bucket_name` 匹配） |
+| KV 名称规则 | `wrangler` 的 KV 绑定没有名称字段，自动创建时固定为 `<Worker 名>-cache`，即 `edgepress-cache` |
 | 账号未开通 R2 | 部署前自动检测并跳过 `STORAGE`（仍然一次部署成功）；媒体库不可用，其他功能正常；开通 R2 后重新部署即可 |
 | 已经手动填了 `database_id` / `id` | 完全跳过自动创建，行为与以前一致 |
 
