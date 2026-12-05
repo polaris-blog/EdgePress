@@ -11,13 +11,12 @@
  *
  * 两个已知的 wrangler 行为在这里兜住：
  *   - KV 的自动创建不幂等（不会按名字认领已有命名空间，重复创建报 10014），
- *     所以先按标题查一遍，查到就把 id 注入临时配置；
+ *     所以固定使用 KV 命名空间 “edgepress”：存在就复用，不存在就创建，
+ *     并把 id 注入临时配置，wrangler 不再尝试创建；
  *   - R2 是可选能力，账号没开通时部署前自动跳过 STORAGE。
  *
  * 环境变量：
- *   KV_NAME       指定 KV 命名空间标题（默认按 wrangler 规则 `<Worker 名>-cache`）；
- *                 设了就按该名字创建/复用，例如 KV_NAME=edgepress
- *   R2_MODE       auto（默认）| keep（强制保留 STORAGE）| skip（强制不绑定）
+ *   R2_MODE   auto（默认）| keep（强制保留 STORAGE）| skip（强制不绑定）
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
@@ -28,7 +27,8 @@ const GENERATED_CONFIG = "wrangler.deploy.jsonc";
 const passthrough = process.argv.slice(2);
 const dryRun = passthrough.includes("--dry-run");
 const r2Mode = (process.env.R2_MODE ?? "auto").toLowerCase();
-const kvNameEnv = process.env.KV_NAME?.trim() || "";
+/** KV 命名空间固定使用这个名字（wrangler 的 KV 绑定没有名称字段，只能先建好再注入 id）。 */
+const KV_TITLE = "edgepress";
 
 function wranglerBin() {
   const local = resolve("node_modules", ".bin", process.platform === "win32" ? "wrangler.cmd" : "wrangler");
@@ -106,36 +106,39 @@ function persistGenerated() {
 
 if (existsSync(GENERATED_CONFIG)) rmSync(GENERATED_CONFIG);
 
+function findKvNamespace(title) {
+  const list = parseJsonArray(spawnWrangler(["kv", "namespace", "list"]).stdout);
+  return list?.find((entry) => entry?.title === title) ?? null;
+}
+
 /**
- * KV 的 id 为空时，按标题查找已有命名空间并注入 id。
- * 返回 true 表示这次注入成功（可以重试部署）。
+ * KV 的 id 为空时，确保账号里存在名为 “edgepress” 的命名空间并把 id 注入配置。
+ * 返回 true 表示已注入，可以继续/重试部署。
  */
-function adoptKvNamespace() {
+function ensureKvNamespace() {
   const kv = deployConfig.kv_namespaces?.[0];
   if (!kv || kv.id) return false;
-  const title = kvNameEnv || `${config.name}-cache`;
 
-  let list = parseJsonArray(spawnWrangler(["kv", "namespace", "list"]).stdout);
-  let hit = list?.find((entry) => entry?.title === title);
-
-  // 只有显式指定了 KV_NAME 才代为创建，避免改变默认零配置行为。
-  if (!hit && kvNameEnv) {
-    const created = spawnWrangler(["kv", "namespace", "create", title]);
-    if (created.code === 0) {
-      list = parseJsonArray(spawnWrangler(["kv", "namespace", "list"]).stdout);
-      hit = list?.find((entry) => entry?.title === title);
-    }
+  let hit = findKvNamespace(KV_TITLE);
+  const created = !hit;
+  if (!hit) {
+    // 已存在时这里会返回 10014，重新列一次即可拿到 id。
+    spawnWrangler(["kv", "namespace", "create", KV_TITLE]);
+    hit = findKvNamespace(KV_TITLE);
   }
 
-  if (!hit?.id) return false;
+  if (!hit?.id) {
+    console.log(`· 未能准备 KV 命名空间 “${KV_TITLE}”，本次交给 wrangler 自动创建`);
+    return false;
+  }
   kv.id = hit.id;
   persistGenerated();
-  console.log(`· 复用已有 KV 命名空间 “${title}” (${hit.id.slice(0, 8)}…)，不再重复创建`);
+  console.log(`· KV 命名空间 “${KV_TITLE}” ${created ? "已创建" : "已存在"} (${hit.id.slice(0, 8)}…)，直接绑定`);
   return true;
 }
 
 if (!dryRun) {
-  adoptKvNamespace();
+  ensureKvNamespace();
 
   if (deployConfig.r2_buckets?.length) {
     if (r2Mode === "skip") {
@@ -167,7 +170,7 @@ let result = deploy(provisioningArgs);
 
 // KV 撞名（10014）：说明账号里已有同名命名空间，认领后重试一次。
 if (result.code !== 0 && /10014|already exists/i.test(result.stderr) && !deployConfig.kv_namespaces?.[0]?.id) {
-  if (adoptKvNamespace()) {
+  if (ensureKvNamespace()) {
     console.log("· 已认领现有 KV 命名空间，重试部署");
     result = deploy(provisioningArgs);
   }
