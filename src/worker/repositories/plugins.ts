@@ -4,7 +4,7 @@ import { nowIso } from "../lib/dates";
 import { EXAMPLE_PLUGIN_MANIFEST, EXAMPLE_PLUGIN_SOURCE } from "../plugins/example";
 import type { PluginManifest } from "../plugins/types";
 import type { QuickJSPlugin } from "../plugins/quickjs";
-import { cacheDelete } from "../services/cache";
+import { cacheDelete, memo } from "../services/cache";
 import { clearPluginState } from "./plugin-state";
 
 export interface PluginRow {
@@ -28,15 +28,38 @@ const CACHE_KEY = "plugins:enabled:v1";
 
 /**
  * Per-isolate cache for the enabled plugin list. Every frontend render used to
- * issue a D1 query for this; the list only changes from the admin, which calls
- * clearPluginRuntimeCache() explicitly.
+ * issue a D1 query for this, so the list is cached.
+ *
+ * Correctness comes from a revision stamp (`MAX(updated_at)` of enabled rows):
+ * an admin mutation touches `updated_at`, clears the local entry and the shared
+ * revision memo, so the next read in *any* isolate reloads the list instead of
+ * waiting for the TTL. The TTL only guards against a missed stamp.
  */
-let enabledCache: { at: number; plugins: QuickJSPlugin[] } | null = null;
+interface EnabledCache {
+  revision: string;
+  at: number;
+  plugins: QuickJSPlugin[];
+}
+
+let enabledCache: EnabledCache | null = null;
 const ENABLED_TTL_MS = 30_000;
+/** One second of memoisation keeps a render to at most one revision query. */
+const REVISION_TTL_SECONDS = 1;
+
+async function pluginRevision(env: Env): Promise<string> {
+  return memo("plugins:revision", REVISION_TTL_SECONDS, async () => {
+    const row = await first<{ rev: string | null }>(
+      env.DB,
+      "SELECT MAX(updated_at) AS rev FROM plugins WHERE status = 'enabled'",
+    );
+    return row?.rev ?? "0";
+  });
+}
 
 export function clearPluginRuntimeCache(): void {
   enabledCache = null;
 }
+
 
 function safeParse(value: string): Record<string, unknown> {
   try {
@@ -142,7 +165,14 @@ export async function getPluginById(env: Env, id: string) {
 }
 
 export async function listEnabledPlugins(env: Env): Promise<QuickJSPlugin[]> {
-  if (enabledCache && Date.now() - enabledCache.at < ENABLED_TTL_MS) return enabledCache.plugins;
+  const revision = await pluginRevision(env);
+  if (
+    enabledCache &&
+    enabledCache.revision === revision &&
+    Date.now() - enabledCache.at < ENABLED_TTL_MS
+  ) {
+    return enabledCache.plugins;
+  }
   const rows = await all<PluginRow>(
     env.DB,
     "SELECT id, source_code, config_json, manifest_json, version FROM plugins WHERE status = 'enabled' ORDER BY name ASC",
@@ -158,7 +188,7 @@ export async function listEnabledPlugins(env: Env): Promise<QuickJSPlugin[]> {
       manifest,
     });
   }
-  enabledCache = { at: Date.now(), plugins };
+  enabledCache = { revision, at: Date.now(), plugins };
   return plugins;
 }
 
