@@ -84,17 +84,31 @@
 
 ## 插件与主题
 
-- 主题包安装仅管理员可操作；校验 id、文件路径、总大小、模板映射与配置类型。
+- 主题包（ZIP）安装仅管理员可操作；压缩包 ≤ 5MB、解压后 ≤ 4MB、条目 ≤ 400，拒绝 ZIP64/加密/分卷包与二进制文件；随后校验 id、文件路径、总大小、模板映射与配置类型。
 - 主题模板无法访问 `env`、数据库、Secrets；没有服务端 JavaScript 执行。
 - 插件只使用 QuickJS Wasm 沙箱：
   - 源码保存在 D1，安装/编辑仅管理员可操作；
   - 每次执行创建独立 runtime/context，执行完释放；
   - 只暴露 `ctx.log/warn/error/config` 与最小事件载荷；
-  - 不传递 Secret、D1、KV、R2、网络或用户邮箱；
-  - 8MB 内存、512KB 栈、指令预算、80KB 源码限制；
+  - 不传递 Secret、D1、KV、R2（事件 payload 原样可见，联网插件自行决定是否外发）；
+  - 8MB 内存、512KB 栈、指令预算、80KB 源码限制、10 秒墙钟上限；
   - 异常、超时与日志写入隔离，不影响主请求。
+- 插件联网需在清单声明 `net:` 权限（不要求域名白名单，插件视为管理员信任的代码）：
+  - 只允许 `http/https`，`file:`/`ftp:` 等协议被拒绝；
+  - 为避免拖垮 Worker，保留技术性上限：20 次/执行、30 秒超时、请求体 1MB、响应 5MB、重定向 5 跳；
+  - 单次执行内相同请求复用响应，只计一次预算；
+  - 出站日志只记录主机与路径，不记录查询字符串；日志按执行批量写入；
+  - 安全边界由部署方负责：如需限制出站流量，请在云平台侧配置网络策略或防火墙。
+- 联网插件使用 asyncify 引擎，且同一 isolate 内串行执行（单个 Wasm 挂起栈）；插件必须同步调用 `ctx.fetch`，`async/await` 会被拒绝。
+- 内容钩子只能改白名单字段：`post.beforeCreate`/`post.beforeUpdate` 不能改 `status`、`author_id`、`type`；`comment.beforeCreate` 只能改 `status`、`content`、`author_name`，长度按原 schema 二次校验；`ctx.reject` 会中止写库。
+- 数据能力按权限隔离：
+  - `ctx.store` 读写 `plugin_state`，按 `plugin_id` 命名空间隔离，卸载插件时整表清除；
+  - `ctx.cache` 使用 `plugin:<id>:` KV 前缀，插件之间互不可见；
+  - `ctx.content` 只读 `published` 文章/页面，不返回草稿与回收站内容；
+  - `ctx.settings.get` 只暴露白名单字段，数据库版本号等内部字段不可见；
+  - 状态键 ≤ 200 个/插件、值 ≤ 64KB，缓存 TTL ≤ 24 小时。
 - QuickJS 是解释器沙箱，不等同于独立进程级隔离；不应把完全不可信的第三方代码当作零风险执行。
-- 宿主不使用 `eval` / `new Function`；Wasm 解释器在构建期预编译，不在运行时编译插件 Wasm 字节。
+- 宿主不使用 `eval` / `new Function`；Wasm 解释器在构建期预编译（`CompiledWasm`），不在运行时编译插件 Wasm 字节。
 
 ## Secrets 与配置
 

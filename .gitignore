@@ -9,6 +9,7 @@
 node_modules/
 dist/
 .output/
+src/worker/vendor/*.wasm
 *.tsbuildinfo
 
 # ---- Cloudflare / Wrangler 本地状态 ----

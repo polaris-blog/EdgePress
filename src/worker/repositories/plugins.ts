@@ -5,6 +5,7 @@ import { EXAMPLE_PLUGIN_MANIFEST, EXAMPLE_PLUGIN_SOURCE } from "../plugins/examp
 import type { PluginManifest } from "../plugins/types";
 import type { QuickJSPlugin } from "../plugins/quickjs";
 import { cacheDelete } from "../services/cache";
+import { clearPluginState } from "./plugin-state";
 
 export interface PluginRow {
   id: string;
@@ -228,6 +229,7 @@ export async function uninstallPlugin(env: Env, id: string): Promise<void> {
   if (plugin.status === "enabled") throw new Error("请先停用插件再卸载");
   await run(env.DB, "DELETE FROM plugins WHERE id = ?", id);
   await run(env.DB, "DELETE FROM plugin_logs WHERE plugin_id = ?", id);
+  await clearPluginState(env, id);
   await cacheDelete(env.CACHE, [CACHE_KEY]);
   clearPluginRuntimeCache();
 }
@@ -249,6 +251,45 @@ export async function logPlugin(
     );
     if (level === "error") {
       await run(env.DB, "UPDATE plugins SET last_error = ?, updated_at = ? WHERE id = ?", message.slice(0, 500), nowIso(), pluginId);
+    }
+  } catch {
+    // Logging must never break the request.
+  }
+}
+
+/**
+ * Writes one execution's logs in a single D1 batch. Plugins can emit several
+ * entries per hook and audit lines are added for each outbound request, so the
+ * per-row round trips dominated hook latency.
+ */
+export async function logPluginBatch(
+  env: Env,
+  pluginId: string,
+  entries: { level: "info" | "warn" | "error"; message: string }[],
+): Promise<void> {
+  if (!entries.length) return;
+  const timestamp = nowIso();
+  const limited = entries.slice(0, 40);
+  try {
+    await env.DB.batch(
+      limited.map((entry) =>
+        env.DB.prepare("INSERT INTO plugin_logs (plugin_id, level, message, created_at) VALUES (?, ?, ?, ?)").bind(
+          pluginId,
+          entry.level,
+          entry.message.slice(0, 1000),
+          timestamp,
+        ),
+      ),
+    );
+    const error = limited.find((entry) => entry.level === "error");
+    if (error) {
+      await run(
+        env.DB,
+        "UPDATE plugins SET last_error = ?, updated_at = ? WHERE id = ?",
+        error.message.slice(0, 500),
+        timestamp,
+        pluginId,
+      );
     }
   } catch {
     // Logging must never break the request.

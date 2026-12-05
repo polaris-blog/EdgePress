@@ -95,6 +95,10 @@ try {
   process.exit(1);
 }
 
+// 联网插件使用的 asyncify QuickJS wasm 由依赖提供，wrangler 只能打包项目内
+// 的 .wasm（CompiledWasm），部署前先同步到 src/worker/vendor/。
+spawnSync(process.execPath, [resolve("scripts/prepare-wasm.mjs")], { stdio: "inherit" });
+
 /** 部署用的配置：默认等同 wrangler.jsonc，需要时写一份改动版。 */
 const deployConfig = structuredClone(config);
 let wroteGenerated = false;

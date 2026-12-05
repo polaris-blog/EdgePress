@@ -32,9 +32,19 @@ interface PluginsResponse {
   logs: PluginLog[];
   runtime: {
     engine: string;
+    engines?: { sync: string; asyncify: string };
     interruptBudget: number;
     memoryLimitBytes: number;
+    executionTimeoutMs?: number;
     networkAccess: boolean;
+    dataPermissions?: string[];
+    network?: {
+      mode: string;
+      maxRequests: number;
+      timeoutMs: number;
+      maxResponseBytes: number;
+      maxRedirects: number;
+    };
     databaseAccess: boolean;
     note: string;
   };
@@ -204,6 +214,13 @@ export default function PluginsPage() {
   }
 
   const memoryMb = data ? Math.round(data.runtime.memoryLimitBytes / 1024 / 1024) : 8;
+  const network = data?.runtime.network;
+  const networkNote = (() => {
+    if (!network) return "";
+    const timeout = Math.round(network.timeoutMs / 1000);
+    const responseMb = Math.round((network.maxResponseBytes / 1024 / 1024) * 10) / 10;
+    return ` 插件联网已开放：使用 ctx.fetch 的插件自动切换 asyncify 引擎，可访问任意 http/https 地址；单次最多 ${network.maxRequests} 个请求、${timeout} 秒超时、响应上限 ${responseMb}MB。`;
+  })();
 
   return (
     <div className="flex flex-col gap-5">
@@ -227,7 +244,7 @@ export default function PluginsPage() {
           variant="secondary"
           icon={<Code size={18} />}
           title="QuickJS 插件运行时"
-          description={`${data.runtime.note} 单次执行指令预算 ${data.runtime.interruptBudget} 次中断、内存上限 ${memoryMb}MB，插件之间上下文隔离。`}
+          description={`${data.runtime.note} 单次执行指令预算 ${data.runtime.interruptBudget} 次中断、内存上限 ${memoryMb}MB，插件之间上下文隔离。${networkNote}`}
         />
       )}
 

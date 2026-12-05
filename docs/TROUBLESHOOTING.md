@@ -119,11 +119,14 @@ EdgePress 不保存历史 URL 重定向。修改永久链接结构后，旧链�
 - 检查主题是否真的处于“使用中”。
 - 自定义主题 `version` 未变化时，Cache API 可能仍返回旧 HTML；在后台清理缓存，或提升主题版本后重新安装。
 
-### 安装主题提示 JSON 无效
+### 安装主题提示 ZIP 无效
 
-- 必须是完整对象，包含 `id`、`name`、`version`、`templates`、`files`。
-- `templates` 中的路径必须存在于 `files`。
-- 单文件字符串总大小不能超过 600KB；路径不能包含 `..`。
+- 上传的必须是 `.zip` 文件（压缩包需含中央目录，不是 `.tar.gz` 或改后缀的 JSON）。
+- 不支持 ZIP64、分卷与加密压缩包；请用普通 ZIP（deflate/stored）重新打包。
+- ZIP 根目录（或唯一的一层主题目录）必须包含 `theme.json`。
+- `templates` 中的路径必须存在于压缩包内，且路径不能包含 `..`。
+- 主题包只接受 UTF-8 文本文件；包含图片等二进制文件时会报错。
+- 压缩包 ≤ 5MB、解压后 ≤ 4MB、文本总大小 ≤ 600KB。
 
 ### 插件启用了但没有日志
 
@@ -138,7 +141,35 @@ EdgePress 不保存历史 URL 重定向。修改永久链接结构后，旧链�
 - 源码必须调用 `plugin({...})`，并包含合法 `id`、`name`、`version`。
 - `hooks` / `filters` 只能使用文档中的名称。
 - 单次安装会执行一次源码；死循环或过重初始化会触发指令预算。
-- 源码不能使用 `import`、`export`、`async/await`、`fetch` 或 Node API。
+- 源码不能使用 `import`、`export`、`async/await` 或 Node API。`ctx.fetch` 是同步调用，不要写 `await ctx.fetch(...)`。
+
+### 插件联网报错
+
+- `未声明联网权限`：在清单 `permissions` 中加入 `net:*`（或 `net:api.example.com`），保存后再启用。
+- `插件只能访问 http/https 地址`：换用公网 `http/https` URL，`file:`、`ftp:`、`data:` 都不支持。
+- `网络请求超时（30000ms）`：外部服务过慢；插件应容错，不要阻塞主流程。
+- `单次执行最多发起 20 个网络请求`：合并请求或减少调用次数（相同请求会自动复用）。
+- `请求体超过 1MB 限制` / 响应被截断（`truncated: true`）：缩小提交或拉取的数据量。
+- `插件使用了 ctx.store/ctx.cache/ctx.content 但未声明 … 权限`：在 `permissions` 里补上 `store` / `cache` / `content.read`。
+- `每个插件最多保存 200 个 ctx.store 键`：先 `ctx.store.keys()` 清理旧键，或改用 `ctx.cache`。
+- `ctx.store 的 key 只能包含…`：key 只允许字母、数字与 `. _ : -`。
+- `插件 Hook/Filter 必须使用同步写法`：把 `async (ctx) => { await ctx.fetch() }` 改成 `(ctx) => { const res = ctx.fetch() }`。
+- 联网插件执行比普通插件慢约 40%，且同一 isolate 内串行；不要在 `head.afterRender` / `footer.afterRender` 中联网。
+- 域名不再需要白名单；如果请求仍失败，检查 Worker 自身出站网络策略与目标服务是否可达。
+
+### GitHub 卡片插件没有渲染
+
+- 确认正文里是 `[[github:owner/repo]]`（或 `[[gh:owner/repo]]`），保存后打开文章页；后台编辑器预览也会触发渲染。
+- 确认插件已启用，且配置/日志里没有 `GitHub API 403/404`：未配置 token 时每小时只有 60 次请求，超限会降级为普通链接。
+- 卡片 HTML 走页面缓存，改完插件后在后台清理缓存再看。
+- 仓库描述、语言等来自 GitHub API，插件已做 HTML 转义；自定义样式请改插件源码里的内联 `style`。
+
+### 保存文章/评论被插件拒绝
+
+- 返回「插件拒绝保存：…」说明某个 `post.beforeCreate` / `post.beforeUpdate` 插件调用了 `ctx.reject()`；按提示修改内容，或先在插件页停用该插件。
+- 评论提交后回到页面并显示 `rejected`：`comment.beforeCreate` 插件拒绝了这条评论。
+- 插件抛错只会写插件日志，不会阻止保存；只有 `ctx.reject` 会中断，检查插件日志定位异常。
+- `post.content` filter 的结果会随页面缓存，改了插件逻辑后请在后台清理缓存。
 
 ### 插件代码更新后主站没变化
 

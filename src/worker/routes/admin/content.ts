@@ -29,7 +29,7 @@ import {
 } from "../../repositories/taxonomies";
 import { bumpContentVersion, getSettings } from "../../repositories/settings";
 import { addAuditLog } from "../../repositories/stats";
-import { runHook } from "../../plugins/runtime";
+import { runContentHook, runHook } from "../../plugins/runtime";
 import { postUrl } from "../../services/frontend";
 
 const content = new Hono<AppBindings>();
@@ -146,8 +146,29 @@ content.post("/posts", async (c) => {
     return fail(c, "当前角色不能创建页面。", 403);
   }
   try {
-    const input = await buildInput(c.env, body.data, user);
-    const id = await createPost(c.env, input, body.data.tags ?? [], user.id);
+    const before = await runContentHook(
+      c.env,
+      "post.beforeCreate",
+      {
+        post: {
+          type: body.data.type,
+          title: body.data.title,
+          slug: body.data.slug,
+          excerpt: body.data.excerpt,
+          content_md: body.data.content_md.slice(0, 60_000),
+          content_truncated: body.data.content_md.length > 60_000,
+          status: body.data.status,
+          category_id: body.data.category_id ?? null,
+          tags: body.data.tags,
+        },
+        user: { id: user.id, role: user.role },
+      },
+      "post",
+    );
+    if (before.rejected) return fail(c, `插件拒绝保存：${before.rejected}`, 422);
+    const payload = { ...body.data, ...before.post };
+    const input = await buildInput(c.env, payload, user);
+    const id = await createPost(c.env, input, payload.tags ?? [], user.id);
     // Drafts are invisible to the public site: skipping the version bump keeps
     // autosave from invalidating every edge cache entry (and saves KV writes).
     if (input.status === "published") await bumpContentVersion(c.env);
@@ -186,7 +207,29 @@ content.put("/posts/:id", async (c) => {
   const body = await readJson(c, postSchema);
   if (!body.ok) return body.response;
   try {
-    const input = await buildInput(c.env, body.data, user, id);
+    const before = await runContentHook(
+      c.env,
+      "post.beforeUpdate",
+      {
+        post: {
+          id,
+          type: body.data.type,
+          title: body.data.title,
+          slug: body.data.slug,
+          excerpt: body.data.excerpt,
+          content_md: body.data.content_md.slice(0, 60_000),
+          content_truncated: body.data.content_md.length > 60_000,
+          status: body.data.status,
+          category_id: body.data.category_id ?? null,
+          tags: body.data.tags,
+        },
+        user: { id: user.id, role: user.role },
+      },
+      "post",
+    );
+    if (before.rejected) return fail(c, `插件拒绝保存：${before.rejected}`, 422);
+    const payload = { ...body.data, ...before.post };
+    const input = await buildInput(c.env, payload, user, id);
     input.author_id = existing.author_id ?? user.id;
     if (!canPublishContent(user) && existing.status === "published") input.status = "published";
     if (input.type !== existing.type) {
@@ -196,7 +239,7 @@ content.put("/posts/:id", async (c) => {
     // Autosave (autosave=1) skips revision snapshots so a typing session does
     // not write dozens of rows; explicit saves still record a version.
     const autosave = c.req.query("autosave") === "1";
-    await updatePost(c.env, id, input, body.data.tags ?? [], user.id, { revision: !autosave });
+    await updatePost(c.env, id, input, payload.tags ?? [], user.id, { revision: !autosave });
     if (input.status === "published" || existing.status === "published") {
       await bumpContentVersion(c.env);
     }

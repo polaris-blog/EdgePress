@@ -6,6 +6,7 @@ EdgePress 把 D1、KV、R2 的备份边界分开处理，不把三种数据混�
 |---|---|---|---|
 | 文章、页面、评论、分类、标签、设置 | D1 | JSON / SQL 导出 | 后台 JSON 校验恢复，或 D1 Console 导入 SQL |
 | 主题包、QuickJS 插件源码 | D1 | JSON/SQL 导出 | 主题需重装；QuickJS 插件会按 id 合并恢复，新插件默认停用 |
+| 插件状态（`ctx.store`） | D1 `plugin_state` | 不导出 | 恢复后插件从空状态重新开始；`ctx.cache` 本就不持久 |
 | 配置缓存 | KV | 不备份（可重建） | 保存设置或清理缓存后自动重建 |
 | 媒体文件 | R2 | Cloudflare Dashboard / R2 API | R2 单独恢复 |
 | 用户密码、Session、Secrets | D1 / 平台 | **不导出** | 不恢复 |

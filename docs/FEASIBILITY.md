@@ -81,7 +81,7 @@ Workers 禁止宿主 `eval` / `new Function`，也禁止在运行时编译 Wasm 
 
 EdgePress 采用 [`@cf-wasm/quickjs`](https://www.npmjs.com/package/@cf-wasm/quickjs)。Wrangler 使用 `CompiledWasm` 规则在构建期把 Wasm 模块预编译，不触发 Workers 的运行时编译限制。插件源码保存在 D1，安装/编辑/启用/停用都能即时生效。
 
-QuickJS 方案不依赖 Workers for Platforms / Dispatch Namespace。插件不支持 `fetch`、D1、KV、R2、Secrets 或异步操作；它是解释器沙箱，不是绝对的多租户安全边界。
+QuickJS 方案不依赖 Workers for Platforms / Dispatch Namespace。插件不开放 D1、KV、R2、Secrets；联网需清单声明 `net:` 权限后通过 `ctx.fetch` 开放（任意 http/https，无域名白名单），联网插件自动走 asyncify 引擎（宿主异步、QuickJS 内同步），仅保留请求数、超时与体积上限以避免拖垮 Worker。它是解释器沙箱，不是绝对的多租户安全边界。
 
 ### 3.4 零本地部署
 
@@ -99,7 +99,8 @@ QuickJS 方案不依赖 Workers for Platforms / Dispatch Namespace。插件不�
 | Cache API 无全局按标签清除 | 旧 HTML 暂存 | 缓存键包含 content_version + theme.version，内容/主题变更自动换键 |
 | D1 `exec()` 多行 DDL 兼容性 | 迁移失败 | 语句切分 + batch；幂等 DDL；迁移日志与错误提示 |
 | FTS5 中文分词弱 | 中文搜索不准 | 检测 CJK 自动 LIKE 回退 |
-| 动态插件能力 | 插件死循环/内存占用 | QuickJS 指令预算、8MB 内存、512KB 栈、源码 80KB、Filter 输出限制 |
+| 动态插件能力 | 插件死循环/内存占用 | QuickJS 指令预算、8MB 内存、512KB 栈、源码 80KB、Filter 输出限制、30 秒墙钟上限、D1 状态键与 KV 缓存配额 |
+| 插件联网 | 内网探测、外发访客信息 | 插件视为管理员信任代码；保留超时、请求数、体积上限与出站审计；更严格的边界由部署方网络策略负责 |
 | R2 未绑定 | 媒体不可用 | 明确提示与 503；主题/内容不受影响 |
 | 主题模板错误 | 页面 500 | 渲染失败友好提示；默认主题兜底；后台可重装内置主题 |
 | 后台 JS 体积 | 首屏较慢 | React / Kumo / Phosphor 拆分为独立 chunk 并长缓存，应用更新不再重复下载 vendor |
@@ -176,7 +177,7 @@ EdgePress 没有引入任何付费第三方依赖。
 | 媒体上传 / 读取 / 删除 | 通过（本地 R2） |
 | 中文 / 英文搜索 | 通过（FTS5 多词查询 + 中文 LIKE 回退） |
 | 备份导出 / 完整性校验 / 恢复 | 通过（JSON/SQL 导出、SHA-256 校验、恢复演练） |
-| QuickJS 插件 | 通过（安装、源码编辑、启用、Hook、Filter、日志、超时中断） |
+| QuickJS 插件 | 通过（安装、源码编辑、启用、Hook、Filter、日志、超时中断、联网、数据 API、内容写入前钩子与 `post.content` 过滤） |
 | 移动端前后台布局 | 通过（390px / 430px 截图验收） |
 | 明暗模式 | 通过 |
 | 单元测试 | 34 项通过（模板引擎、Markdown 清洗、文本工具、导航菜单净化、密码工作因子、备份完整性与 SQL 快照执行） |

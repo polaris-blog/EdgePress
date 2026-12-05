@@ -422,6 +422,12 @@ async function buildPostResponse(
       .first<{ n: number }>(),
   ]);
   const publicUrl = postUrl(settings, post);
+  // Plugins may rewrite the rendered article body (shortcodes, lazy media,
+  // ad slots). The result is cached with the page, so it must stay pure.
+  const contentHtml = await runFilter(c.env, "post.content", post.content_html, {
+    path: publicUrl,
+    post: { id: post.id, slug: post.slug, title: post.title },
+  });
   const canonical = post.canonical_url || publicUrl;
   const base = await baseContext(c, {
     origin,
@@ -451,6 +457,7 @@ async function buildPostResponse(
     ...base.context,
     post: {
       ...post,
+      content_html: contentHtml,
       url: publicUrl,
       author_name: post.author_name || "编辑部",
     },

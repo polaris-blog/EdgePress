@@ -1,6 +1,7 @@
 import initSql from "../../../migrations/0001_init.sql";
 import quickjsPluginsSql from "../../../migrations/0002_quickjs_plugins.sql";
 import tagLookupIndexSql from "../../../migrations/0003_tag_lookup_index.sql";
+import pluginStateSql from "../../../migrations/0004_plugin_state.sql";
 import type { Env } from "../types";
 import { nowIso } from "../lib/dates";
 import { backfillExamplePlugin } from "../repositories/plugins";
@@ -17,6 +18,7 @@ export const MIGRATIONS: Migration[] = [
   { id: "0001", name: "initial_schema", sql: initSql },
   { id: "0002", name: "quickjs_plugins", sql: quickjsPluginsSql },
   { id: "0003", name: "tag_lookup_index", sql: tagLookupIndexSql },
+  { id: "0004", name: "plugin_state", sql: pluginStateSql },
 ];
 
 let schemaReady = false;

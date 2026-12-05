@@ -7,7 +7,7 @@ import { first } from "../lib/db";
 import { getSettings, bumpContentVersion } from "../repositories/settings";
 import { createComment } from "../repositories/comments";
 import { hitRateLimit } from "../repositories/stats";
-import { runHook } from "../plugins/runtime";
+import { runContentHook, runHook } from "../plugins/runtime";
 import { postUrl } from "../services/frontend";
 
 const publicRoutes = new Hono<AppBindings>();
@@ -86,14 +86,30 @@ publicRoutes.post("/comments", async (c) => {
     if (!parent || parent.post_id !== post.id) return safeRedirect(c, data.redirect, "error");
   }
 
-  const status = settings.comments_require_approval ? "pending" : "approved";
+  const before = await runContentHook(
+    c.env,
+    "comment.beforeCreate",
+    {
+      comment: {
+        post_id: post.id,
+        parent_id: data.parent_id ?? null,
+        author_name: data.author_name,
+        content: data.content,
+        has_email: Boolean(data.author_email),
+      },
+      post: { id: post.id, slug: post.slug },
+    },
+    "comment",
+  );
+  if (before.rejected) return safeRedirect(c, data.redirect, "rejected");
+  const status = before.comment.status ?? (settings.comments_require_approval ? "pending" : "approved");
   const id = await createComment(c.env, {
     postId: post.id,
     parentId: data.parent_id ?? null,
-    authorName: data.author_name,
+    authorName: before.comment.author_name ?? data.author_name,
     authorEmail: data.author_email,
     authorUrl: data.author_url,
-    content: data.content,
+    content: before.comment.content ?? data.content,
     status,
     ip,
     userAgent: c.req.header("user-agent") ?? "",

@@ -6,6 +6,7 @@ import type { PluginManifest } from "./types";
  */
 export const EXAMPLE_PLUGIN_SOURCE = `// EdgePress QuickJS plugin example
 // 可用 API：ctx.log / ctx.warn / ctx.error、ctx.config、payload
+// 联网：清单声明 permissions: ["net:*"] 后可用 ctx.fetch（同步返回，不要 await）
 plugin({
   id: "example-plugin",
   name: "Example Plugin",

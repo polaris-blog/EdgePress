@@ -17,6 +17,7 @@ EdgePress 使用 Cloudflare D1（SQLite）。所有表结构、索引与全文�
 | `media` | 媒体元数据 | `storage_key` 唯一；文件本体在 R2 |
 | `settings` | 站点配置（JSON 值） | `key` 主键 |
 | `themes` | 主题清单与配置 | `package_json` 保存完整主题包 |
+| `plugin_state` | 插件键值状态（`ctx.store`） | 主键 `(plugin_id, key)`，卸载插件时删除 |
 | `plugins` | QuickJS 插件清单、源码、状态、配置 | `manifest_json`、`source_code` |
 | `plugin_logs` | 插件日志 | 按插件与时间索引 |
 | `audit_logs` | 操作审计 | 按时间索引 |
