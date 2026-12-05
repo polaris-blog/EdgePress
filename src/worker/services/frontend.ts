@@ -22,6 +22,7 @@ import { runFilter } from "../plugins/runtime";
 import { getSiteTotals } from "./setup";
 import { memo } from "./cache";
 import { escapeHtml } from "../lib/html";
+import { sanitizeMenu } from "../lib/menu";
 import type { Category, Tag } from "../repositories/taxonomies";
 
 type Ctx = Context<AppBindings>;
@@ -127,7 +128,9 @@ async function baseContext(c: Ctx, options: BaseOptions) {
     : settings.site_title;
   const description = options.description || settings.seo_default_description || settings.site_description;
   const ogImage = options.ogImage || settings.og_image;
-  const menu = (settings.menu_json ?? []).map((item) => ({
+  // Sanitised again on render: rows written before validation existed (or
+  // restored from a backup) must never reach an href unchecked.
+  const menu = sanitizeMenu(settings.menu_json).map((item) => ({
     label: item.label,
     url: item.url,
     active: item.url === "/" ? options.path === "/" : options.path === item.url || options.path.startsWith(`${item.url}/`),
@@ -162,7 +165,6 @@ async function baseContext(c: Ctx, options: BaseOptions) {
         origin: options.origin,
         language: settings.language,
         footer_text: settings.site_footer_text,
-        footer_links: settings.social_json ?? [],
         footer_note: "Cloudflare Workers · D1 · KV",
         year,
         menu,

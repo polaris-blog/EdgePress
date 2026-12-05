@@ -4,6 +4,7 @@ import tagLookupIndexSql from "../../../migrations/0003_tag_lookup_index.sql";
 import type { Env } from "../types";
 import { nowIso } from "../lib/dates";
 import { backfillExamplePlugin } from "../repositories/plugins";
+import { syncBuiltinThemes } from "../repositories/themes";
 
 export interface Migration {
   id: string;
@@ -151,8 +152,9 @@ export async function ensureSchema(env: Env): Promise<void> {
     const applied = new Set(status.applied.map((row) => row.id));
     const pending = MIGRATIONS.filter((migration) => !applied.has(migration.id));
     if (!pending.length) {
-      // Warm path: no reads besides the status query and above all no writes.
+      // Warm path: no writes; the theme check is a single SELECT.
       schemaReady = true;
+      await syncBuiltinThemes(env);
       return;
     }
     for (const migration of pending) {
@@ -166,6 +168,7 @@ export async function ensureSchema(env: Env): Promise<void> {
     // Only touch plugin rows when a migration actually ran, so a normal cold
     // start stays read-only.
     await backfillExamplePlugin(env);
+    await syncBuiltinThemes(env);
     schemaReady = true;
   })();
   try {

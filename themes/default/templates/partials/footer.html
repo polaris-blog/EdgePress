@@ -14,19 +14,13 @@
         <a href="/archive">归档</a>
         <a href="/categories">分类</a>
         <a href="/tags">标签</a>
+        <a href="/admin/">管理后台</a>
       </div>
       <div class="footer-col">
         <h5>订阅</h5>
         <a href="/rss.xml">RSS Feed</a>
         <a href="/sitemap.xml">Sitemap</a>
         <a href="/robots.txt">Robots</a>
-      </div>
-      <div class="footer-col">
-        <h5>关于</h5>
-        {% for item in site.footer_links %}
-        <a href="{{ item.url }}">{{ item.label }}</a>
-        {% endfor %}
-        <a href="/admin/">管理后台</a>
       </div>
     </div>
     <div class="footer-bottom">

@@ -20,6 +20,7 @@ const ContentEditorPage = lazy(() =>
 );
 const CategoriesPage = lazy(() => import("./pages/Categories"));
 const TagsPage = lazy(() => import("./pages/Tags"));
+const NavigationPage = lazy(() => import("./pages/Navigation"));
 const CommentsPage = lazy(() => import("./pages/Comments"));
 const MediaPage = lazy(() => import("./pages/Media"));
 const ThemesPage = lazy(() => import("./pages/Themes"));
@@ -81,6 +82,14 @@ export default function App() {
           <Route path="pages/:id" element={<ContentEditorPage type="page" />} />
           <Route path="categories" element={<CategoriesPage />} />
           <Route path="tags" element={<TagsPage />} />
+          <Route
+            path="navigation"
+            element={
+              <AdminOnly>
+                <NavigationPage />
+              </AdminOnly>
+            }
+          />
           <Route path="comments" element={<CommentsPage />} />
           <Route path="media" element={<MediaPage />} />
           <Route

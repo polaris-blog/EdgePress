@@ -167,6 +167,26 @@ export async function seedThemes(env: Env): Promise<void> {
   await cacheDelete(env.CACHE, [THEME_CACHE_KEY]);
 }
 
+/**
+ * Built-in themes ship inside the Worker. When a deploy changes one (CSS or
+ * template fixes), an already-installed site keeps the old copy in D1, so the
+ * stored package is refreshed whenever a bundled version differs. Runs once per
+ * isolate via ensureSchema(); the "no stale theme" path is a single SELECT.
+ */
+export async function syncBuiltinThemes(env: Env): Promise<void> {
+  try {
+    const rows = await all<{ id: string; version: string }>(env.DB, "SELECT id, version FROM themes");
+    // Fresh install: installSite() seeds the curated defaults itself.
+    if (!rows.length) return;
+    const stored = new Map(rows.map((row) => [row.id, row.version]));
+    if (!BUILTIN_THEMES.some((theme) => stored.get(theme.id) !== theme.version)) return;
+    await seedThemes(env);
+    clearTemplateCache();
+  } catch {
+    // Missing table or unavailable database: the next boot retries.
+  }
+}
+
 export async function getActiveTheme(env: Env): Promise<ThemeRuntime> {
   const cached = await cacheGet<ThemeRuntime>(env.CACHE, THEME_CACHE_KEY);
   if (cached?.pkg) return cached;

@@ -10,9 +10,13 @@
   --p-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * { box-sizing: border-box; }
+/* Paint the canvas itself: the browser shows the html background in the
+   overscroll area, and an unpainted canvas leaks white in light mode. */
+html { background: var(--p-bg); overscroll-behavior-y: none; }
 body {
   margin: 0; background: var(--p-bg); color: var(--p-ink);
   font-family: var(--p-sans); line-height: 1.7; -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
 }
 img { max-width: 100%; display: block; }
 a { color: inherit; text-decoration: none; }

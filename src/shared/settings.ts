@@ -25,10 +25,6 @@ export const SETTINGS_DEFAULTS: SiteSettings = {
     { label: "分类", url: "/categories" },
     { label: "标签", url: "/tags" },
   ],
-  social_json: [
-    { label: "RSS", url: "/rss.xml" },
-    { label: "GitHub", url: "https://github.com" },
-  ],
 };
 
 export const SETTINGS_META: {
@@ -44,8 +40,6 @@ export const SETTINGS_META: {
   { key: "site_footer_text", label: "页脚文字", group: "general", type: "text" },
   { key: "timezone", label: "时区", group: "general", type: "text" },
   { key: "language", label: "语言", group: "general", type: "text" },
-  { key: "menu_json", label: "导航菜单", group: "general", type: "json", hint: "JSON 数组，每项包含 label 与 url。" },
-  { key: "social_json", label: "社交链接", group: "general", type: "json", hint: "JSON 数组，每项包含 label 与 url。" },
   { key: "posts_per_page", label: "每页文章数", group: "reading", type: "number" },
   { key: "permalink_pattern", label: "永久链接结构", group: "reading", type: "text", hint: "必须形如 /post/{slug}，前缀可自定义但需避开系统路径。" },
   { key: "comments_enabled", label: "启用评论", group: "comments", type: "boolean" },

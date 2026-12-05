@@ -7,7 +7,7 @@
 - 部署：GitHub Fork → Cloudflare 连接仓库 → Dashboard 绑定资源 → 浏览器初始化
 - 数据：D1 关系型数据库、KV 缓存（可选）、R2 媒体存储（可选）
 
-> 当前版本的验证范围：本地 `wrangler dev`（真实 workerd 运行时）完成初始化、登录、文章发布、评论审核、主题切换、QuickJS 插件安装/编辑/Hook/Filter、媒体上传、备份校验恢复与前台 SSR 全链路验证，30 项单元测试全部通过。尚未在真实 Cloudflare 账户上执行 GitHub Builds 生产部署，部署文档按 Cloudflare 官方流程编写。
+> 当前版本的验证范围：本地 `wrangler dev`（真实 workerd 运行时）完成初始化、登录、文章发布、评论审核、主题切换、QuickJS 插件安装/编辑/Hook/Filter、媒体上传、备份校验恢复与前台 SSR 全链路验证，34 项单元测试全部通过。尚未在真实 Cloudflare 账户上执行 GitHub Builds 生产部署，部署文档按 Cloudflare 官方流程编写。
 
 ---
 

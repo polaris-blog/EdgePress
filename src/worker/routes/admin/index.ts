@@ -9,6 +9,7 @@ import themes from "./themes";
 import plugins from "./plugins";
 import users from "./users";
 import settings from "./settings";
+import navigation from "./navigation";
 import system from "./system";
 
 const admin = new Hono<AppBindings>();
@@ -23,6 +24,7 @@ admin.route("/themes", themes);
 admin.route("/plugins", plugins);
 admin.route("/users", users);
 admin.route("/settings", settings);
+admin.route("/navigation", navigation);
 admin.route("/system", system);
 
 export default admin;

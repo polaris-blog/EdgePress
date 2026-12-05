@@ -19,6 +19,7 @@ import {
   GearSix,
   Images,
   List,
+  ListBullets,
   MagnifyingGlass,
   Moon,
   PaintBrush,
@@ -61,6 +62,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "站点",
     items: [
       { label: "媒体", to: "/media", icon: <Images size={18} /> },
+      { label: "导航菜单", to: "/navigation", icon: <ListBullets size={18} />, adminOnly: true },
       { label: "主题", to: "/themes", icon: <PaintBrush size={18} />, adminOnly: true },
       { label: "插件", to: "/plugins", icon: <PuzzlePiece size={18} />, adminOnly: true },
     ],
@@ -89,11 +91,18 @@ function currentLabel(pathname: string): string {
 
 export function AppShell() {
   return (
-    <Sidebar.Provider defaultOpen collapsible="icon" mobileBreakpoint={900}>
+    // The shell owns the viewport height and each column scrolls on its own:
+    // the sidebar must never scroll away with the page content.
+    <Sidebar.Provider
+      defaultOpen
+      collapsible="icon"
+      mobileBreakpoint={900}
+      className="h-svh min-h-0 overflow-hidden"
+    >
       <DashboardSidebar />
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col bg-kumo-canvas">
+      <div className="flex h-svh min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-kumo-canvas">
         <Topbar />
-        <main className="ep-scroll flex-1 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
+        <main className="ep-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
           <div className="mx-auto w-full max-w-[1280px]">
             <Outlet />
           </div>
@@ -240,20 +249,12 @@ function DashboardSidebar() {
         ))}
       </Sidebar.Content>
 
-      <Sidebar.Footer>
-        <div className="flex w-full flex-col gap-1">
+      {/* Kumo's footer is a fixed 48px with overflow-hidden; letting it grow
+          keeps the colour menu from being clipped, and "查看前台" already
+          exists in the topbar and the account menu. */}
+      <Sidebar.Footer className="h-auto min-h-12 py-1.5">
+        <div className="flex w-full flex-col gap-0.5">
           <ModeMenu collapsed={collapsed} />
-          {!collapsed && (
-            <a
-              href="/"
-              target="_blank"
-              rel="noreferrer"
-              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-kumo-subtle hover:bg-kumo-tint hover:text-kumo-default"
-            >
-              <ArrowSquareOut size={15} />
-              查看博客前台
-            </a>
-          )}
         </div>
       </Sidebar.Footer>
     </Sidebar>
@@ -302,7 +303,7 @@ function Topbar() {
   const label = currentLabel(location.pathname);
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-kumo-line bg-kumo-elevated/95 px-4 backdrop-blur sm:px-6">
+    <header className="z-30 flex h-14 shrink-0 items-center gap-3 border-b border-kumo-line bg-kumo-elevated px-4 sm:px-6">
       <Sidebar.Trigger />
       <Breadcrumbs size="sm" className="hidden sm:flex">
         <Breadcrumbs.Link href="/admin">EdgePress</Breadcrumbs.Link>

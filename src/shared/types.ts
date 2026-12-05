@@ -28,7 +28,6 @@ export interface SiteSettings {
   og_image: string;
   cache_enabled: boolean;
   menu_json: MenuItem[];
-  social_json: { label: string; url: string }[];
   permalink_pattern: string;
   content_version: string;
 }

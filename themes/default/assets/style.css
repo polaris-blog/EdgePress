@@ -123,6 +123,10 @@ html {
   -webkit-text-size-adjust: 100%;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  /* The html canvas is what shows through the overscroll area; without it the
+     browser paints its default white and dark mode shows a white flash. */
+  background: var(--color-kumo-base);
+  overscroll-behavior-y: none;
 }
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
@@ -138,6 +142,7 @@ body {
   background: var(--color-kumo-base);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
 }
 img {
   max-width: 100%;
@@ -1744,7 +1749,7 @@ html[data-mode="dark"] .theme-toggle .icon-moon {
 }
 .footer-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  grid-template-columns: 1.6fr 1fr 1fr;
   gap: 36px;
 }
 .site-footer .brand {

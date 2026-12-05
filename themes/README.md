@@ -24,6 +24,10 @@ default/
 
 内置主题在构建时由 `src/worker/theme/builtin.ts` 打包进 Worker，并在初始化时写入 D1。后台上传主题时使用“主题包 JSON”（包含清单与全部文件内容）。
 
+> **修改内置主题必须同时提升 `theme.json` 的 `version`。**
+> 已安装的站点在 D1 里保存着主题文件副本，`syncBuiltinThemes()` 只在版本号变化时重新写入。
+> 只改 HTML/CSS 而不改版本号，线上站点不会更新（本地新装可以，因为它直接读取打包文件）。
+
 ## 生成主题包（开发者工具）
 
 ```bash
