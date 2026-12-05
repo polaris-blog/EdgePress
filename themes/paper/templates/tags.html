@@ -1,0 +1,18 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="p-hero">
+  <div class="container">
+    <span class="kicker">Tags</span>
+    <h1>标签</h1>
+    <p>从一个关键词出发。</p>
+  </div>
+</section>
+<section class="p-section">
+  <div class="container">
+    <div class="p-tags" style="gap:10px">
+      {% for tag in tag_index %}<a href="/tag/{{ tag.slug }}" style="font-size:13px;padding:6px 12px">#{{ tag.name }} ({{ tag.post_count }})</a>{% endfor %}
+    </div>
+    {% if not tag_index %}<div class="p-empty">还没有标签。</div>{% endif %}
+  </div>
+</section>
+{% endblock %}

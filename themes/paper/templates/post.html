@@ -1,0 +1,97 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<article class="p-article">
+  <header class="p-article-head">
+    <div class="crumb">
+      <a href="/">首页</a>
+      {% if post.category_name %} / <a href="/category/{{ post.category_slug }}">{{ post.category_name }}</a>{% endif %}
+    </div>
+    <h1>{{ post.title }}</h1>
+    {% if post.excerpt %}<p class="lede">{{ post.excerpt }}</p>{% endif %}
+    <div class="p-article-meta">
+      <span>{{ post.author_name | default: "编辑部" }}</span>
+      <span>{{ post.published_at | date }}</span>
+      <span>{{ post.reading_time }} 分钟阅读</span>
+      <span>{{ post.views }} 次阅读</span>
+    </div>
+  </header>
+
+  {% if post.cover_image %}
+  <div class="p-cover"><img src="{{ post.cover_image }}" alt="{{ post.title }}"></div>
+  {% endif %}
+
+  {% if post.toc %}
+  <div class="p-toc">
+    <strong>目录</strong>
+    <ul>
+      {% for item in post.toc %}<li><a href="#{{ item.id }}">{{ item.text }}</a></li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  <div class="p-prose">
+    {{{ post.content_html }}}
+  </div>
+
+  {% if post.tags %}
+  <div class="p-tags" style="margin-top:26px">
+    {% for tag in post.tags %}<a href="/tag/{{ tag.slug }}">#{{ tag.name }}</a>{% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="p-share">
+    <span>SHARE</span>
+    <button type="button" data-share-copy data-url="{{ meta.canonical }}">复制链接</button>
+    <a href="https://x.com/intent/post?url={{ meta.canonical | urlencode }}" target="_blank" rel="noopener noreferrer">X</a>
+  </div>
+
+  <nav class="p-prevnext" aria-label="上一篇和下一篇">
+    {% if prev_post %}<a href="{{ prev_post.url }}"><span>← 上一篇</span>{{ prev_post.title }}</a>{% else %}<div><span>← 上一篇</span>没有了</div>{% endif %}
+    {% if next_post %}<a href="{{ next_post.url }}" style="text-align:right"><span>下一篇 →</span>{{ next_post.title }}</a>{% else %}<div style="text-align:right"><span>下一篇 →</span>没有了</div>{% endif %}
+  </nav>
+</article>
+
+<section class="p-comments">
+  <div class="container" style="width:min(720px,92vw);padding:0">
+    <h2>评论（{{ comment_count }}）</h2>
+    {% if comment_notice == "pending" %}<div class="p-notice">评论已提交，审核通过后显示。</div>{% endif %}
+    {% if comment_notice == "error" %}<div class="p-notice">提交失败，请检查内容。</div>{% endif %}
+    {% for comment in comments %}
+    <div class="p-comment">
+      <span class="avatar">{{ comment.author_name | slice: 0, 1 }}</span>
+      <div style="min-width:0;flex:1">
+        <strong>{{ comment.author_name }}</strong>
+        {% if comment.is_admin == 1 %}<span style="font-family:var(--p-mono);font-size:10px;color:var(--p-accent)">作者</span>{% endif %}
+        <time>{{ comment.created_at | date }}</time>
+        <p>{{ comment.content }}</p>
+        {% if comment.replies %}
+        <div class="replies">
+          {% for reply in comment.replies %}
+          <div class="p-comment" style="border:0;padding:8px 0">
+            <span class="avatar">{{ reply.author_name | slice: 0, 1 }}</span>
+            <div><strong>{{ reply.author_name }}</strong><time>{{ reply.created_at | date }}</time><p>{{ reply.content }}</p></div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    {% if not comments %}<p style="color:var(--p-muted);font-size:14px">还没有评论。</p>{% endif %}
+
+    {% if comments_enabled %}
+    <form class="p-form" method="post" action="/api/public/comments">
+      <h3>发表评论</h3>
+      <p class="hint">邮箱不会公开，评论可能需要审核。</p>
+      <input type="hidden" name="post_id" value="{{ post.id }}">
+      <input type="hidden" name="redirect" value="{{ post.url }}#comments">
+      <div style="display:none"><input type="text" name="website" tabindex="-1"></div>
+      <input type="text" name="author_name" placeholder="昵称 *" required maxlength="80">
+      <input type="email" name="author_email" placeholder="邮箱（可选）">
+      <textarea name="content" placeholder="写下你的想法…" required maxlength="5000"></textarea>
+      <button type="submit">提交评论</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

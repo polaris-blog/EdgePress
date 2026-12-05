@@ -1,0 +1,109 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<article class="article">
+  <header class="container article-head">
+    <nav class="crumbs" aria-label="面包屑">
+      <a href="/">首页</a>
+      {% if post.category_name %}<span>/</span><a href="/category/{{ post.category_slug }}">{{ post.category_name }}</a>{% endif %}
+    </nav>
+    <h1>{{ post.title }}</h1>
+    {% if post.excerpt %}<p class="article-lede">{{ post.excerpt }}</p>{% endif %}
+    <div class="article-meta">
+      <span class="author-avatar" aria-hidden="true">{{ post.author_name | slice: 0, 1 }}</span>
+      <span>{{ post.author_name | default: "编辑部" }}</span>
+      <span class="meta-dot">·</span>
+      <time datetime="{{ post.published_at }}">{{ post.published_at | date }}</time>
+      <span class="meta-dot">·</span>
+      <span>{{ post.reading_time }} 分钟阅读</span>
+      <span class="meta-dot">·</span>
+      <span>{{ post.views }} 次阅读</span>
+    </div>
+  </header>
+
+  {% if post.cover_image %}
+  <div class="container article-cover">
+    <img src="{{ post.cover_image }}" alt="{{ post.title }}" fetchpriority="high">
+  </div>
+  {% endif %}
+
+  <div class="container article-layout">
+    <div class="article-body">
+      <div class="prose">
+        {{{ post.content_html }}}
+      </div>
+
+      {% if post.tags %}
+      <div class="tag-row">
+        {% for tag in post.tags %}
+        <a class="chip" href="/tag/{{ tag.slug }}"># {{ tag.name }}</a>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="article-foot">
+        <div class="share">
+          <span>分享</span>
+          <button type="button" data-share-copy data-url="{{ meta.canonical }}">复制链接</button>
+          <a href="https://x.com/intent/post?url={{ meta.canonical | urlencode }}&text={{ post.title | urlencode }}" target="_blank" rel="noopener noreferrer">X</a>
+          <a href="https://service.weibo.com/share/share.php?url={{ meta.canonical | urlencode }}&title={{ post.title | urlencode }}" target="_blank" rel="noopener noreferrer">微博</a>
+        </div>
+        {% if post.updated_at %}
+        <span class="muted small">最后更新 {{ post.updated_at | date }}</span>
+        {% endif %}
+      </div>
+
+      <div class="author-box">
+        <span class="author-avatar" aria-hidden="true">{{ post.author_name | slice: 0, 1 }}</span>
+        <div>
+          <strong>{{ post.author_name | default: "EdgePress 编辑部" }}</strong>
+          <p>{{ post.author_bio | default: "记录构建于 Cloudflare 边缘网络之上的产品、工程与实践。" }}</p>
+        </div>
+      </div>
+
+      <nav class="prev-next" aria-label="上一篇和下一篇">
+        {% if prev_post %}
+        <a href="{{ prev_post.url }}"><span>← 上一篇</span><strong>{{ prev_post.title }}</strong></a>
+        {% else %}
+        <div><span>← 上一篇</span><strong>已经是第一篇</strong></div>
+        {% endif %}
+        {% if next_post %}
+        <a class="text-right" href="{{ next_post.url }}"><span>下一篇 →</span><strong>{{ next_post.title }}</strong></a>
+        {% else %}
+        <div class="text-right"><span>下一篇 →</span><strong>已经是最后一篇</strong></div>
+        {% endif %}
+      </nav>
+
+      {% include "templates/partials/comments.html" %}
+    </div>
+
+    {% if post.toc %}
+    <aside class="toc" aria-label="文章目录">
+      <div class="toc-title">本文目录</div>
+      <ul>
+        {% for item in post.toc %}
+        <li class="level-{{ item.level }}"><a href="#{{ item.id }}">{{ item.text }}</a></li>
+        {% endfor %}
+      </ul>
+    </aside>
+    {% endif %}
+  </div>
+
+  {% if related %}
+  <section class="section soft related">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">Keep reading</span>
+          <h2 class="section-title">相关文章</h2>
+        </div>
+      </div>
+      <div class="post-grid">
+        {% for post in related %}
+          {% include "templates/partials/post-card.html" %}
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

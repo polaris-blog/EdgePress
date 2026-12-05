@@ -1,0 +1,21 @@
+{% if pagination.totalPages > 1 %}
+<nav class="pagination" aria-label="分页">
+  {% if pagination.prevUrl %}
+  <a href="{{ pagination.prevUrl }}" rel="prev">← 上一页</a>
+  {% else %}
+  <span class="disabled">← 上一页</span>
+  {% endif %}
+  {% for item in pagination.pages %}
+    {% if item.current %}
+    <span class="current" aria-current="page">{{ item.n }}</span>
+    {% else %}
+    <a href="{{ item.url }}">{{ item.n }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if pagination.nextUrl %}
+  <a href="{{ pagination.nextUrl }}" rel="next">下一页 →</a>
+  {% else %}
+  <span class="disabled">下一页 →</span>
+  {% endif %}
+</nav>
+{% endif %}

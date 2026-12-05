@@ -1,0 +1,40 @@
+{
+  "id": "paper",
+  "name": "Paper Journal",
+  "version": "1.0.0",
+  "description": "克制的编辑排版主题：米色纸张、衬线标题与编号文章列表。",
+  "author": "EdgePress",
+  "minVersion": "1.0.0",
+  "templates": {
+    "index": "templates/index.html",
+    "post": "templates/post.html",
+    "page": "templates/page.html",
+    "archive": "templates/archive.html",
+    "category": "templates/category.html",
+    "tag": "templates/tag.html",
+    "search": "templates/search.html",
+    "categories": "templates/categories.html",
+    "tags": "templates/tags.html",
+    "404": "templates/404.html"
+  },
+  "settings": {
+    "accentColor": {
+      "type": "color",
+      "label": "点缀色",
+      "default": "#b45309"
+    },
+    "showAuthor": {
+      "type": "boolean",
+      "label": "显示作者信息",
+      "default": true
+    }
+  },
+  "defaults": {
+    "accentColor": "#b45309",
+    "showAuthor": true
+  },
+  "cssVarMap": {
+    "accentColor": "--p-accent"
+  },
+  "capabilities": ["posts", "pages", "categories", "tags", "search", "comments", "rss", "sitemap"]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "edgepress",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EdgePress — Cloudflare native dynamic blog CMS",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.dev.jsonc",
+    "dev:admin": "vite",
+    "build": "vite build && node scripts/copy-public.mjs",
+    "build:worker": "wrangler deploy --dry-run --outdir .wrangler/build",
+    "check": "tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@cf-wasm/quickjs": "0.3.0",
+    "@cloudflare/kumo": "^2.19.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "highlight.js": "^11.11.1",
+    "hono": "^4.9.7",
+    "marked": "^15.0.12",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-router-dom": "^7.18.7",
+    "sanitize-html": "^2.17.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/node": "^24.3.0",
+    "@types/react": "^19.1.12",
+    "@types/react-dom": "^19.1.9",
+    "@types/sanitize-html": "^2.16.0",
+    "@vitejs/plugin-react": "^5.0.2",
+    "tailwindcss": "^4.1.13",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.5",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.35.0"
+  }
+}

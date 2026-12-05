@@ -1,0 +1,37 @@
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">E</span>
+          <span class="brand-name">{{ site.title }}</span>
+        </a>
+        <p class="footer-about">{{ site.description }}</p>
+      </div>
+      <div class="footer-col">
+        <h5>浏览</h5>
+        <a href="/">首页</a>
+        <a href="/archive">归档</a>
+        <a href="/categories">分类</a>
+        <a href="/tags">标签</a>
+      </div>
+      <div class="footer-col">
+        <h5>订阅</h5>
+        <a href="/rss.xml">RSS Feed</a>
+        <a href="/sitemap.xml">Sitemap</a>
+        <a href="/robots.txt">Robots</a>
+      </div>
+      <div class="footer-col">
+        <h5>关于</h5>
+        {% for item in site.footer_links %}
+        <a href="{{ item.url }}">{{ item.label }}</a>
+        {% endfor %}
+        <a href="/admin/">管理后台</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>{{ site.footer_text }}</span>
+      <span>© {{ site.year }} {{ site.title }} <span class="dot">·</span> {{ site.footer_note }}</span>
+    </div>
+  </div>
+</footer>

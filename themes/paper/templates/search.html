@@ -1,0 +1,33 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="p-hero">
+  <div class="container">
+    <span class="kicker">Search</span>
+    <h1>搜索</h1>
+    <form class="p-search" method="get" action="/search">
+      <input type="search" name="q" value="{{ q }}" placeholder="输入关键词…" autofocus>
+      <button type="submit">搜索</button>
+    </form>
+    {% if q %}<p>“{{ q }}” 共 {{ search_count }} 个结果。</p>{% endif %}
+  </div>
+</section>
+<section class="p-section">
+  <div class="container">
+    {% for post in results %}
+    <div class="p-result">
+      <h3><a href="{{ post.url }}">{{ post.title }}</a></h3>
+      <p>{{{ post.highlight }}}</p>
+      <div class="p-post-meta"><span>{{ post.published_at | date }}</span><span>{{ post.reading_time }} 分钟</span></div>
+    </div>
+    {% endfor %}
+    {% if q and not results %}<div class="p-empty">没有找到相关文章。</div>{% endif %}
+    {% if pagination.totalPages > 1 %}
+    <nav class="p-pagination">
+      {% if pagination.prevUrl %}<a href="{{ pagination.prevUrl }}">← 上一页</a>{% endif %}
+      {% for item in pagination.pages %}{% if item.current %}<span class="current">{{ item.n }}</span>{% else %}<a href="{{ item.url }}">{{ item.n }}</a>{% endif %}{% endfor %}
+      {% if pagination.nextUrl %}<a href="{{ pagination.nextUrl }}">下一页 →</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

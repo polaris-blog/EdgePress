@@ -1,0 +1,109 @@
+@source "../../node_modules/@cloudflare/kumo/dist/**/*.{js,jsx,ts,tsx}";
+@import "@cloudflare/kumo/styles/tailwind";
+@import "tailwindcss";
+
+/* EdgePress brand: align Kumo's primary accent with the Cloudflare orange
+   used across the front-end theme. Semantic tokens stay intact. */
+:root,
+[data-mode="dark"] {
+  --color-kumo-brand: #f6821f;
+  --color-kumo-brand-hover: #e06f12;
+  --color-kumo-focus: #f6821f;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-kumo-canvas);
+    color: var(--color-kumo-default);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #root {
+    isolation: isolate;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-kumo-brand) 28%, transparent);
+  }
+}
+
+/* Slim scrollbars inside the dashboard */
+.ep-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-kumo-line) transparent;
+}
+.ep-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.ep-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-kumo-line);
+  border-radius: 999px;
+}
+
+.ep-mono {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.ep-prose-preview {
+  color: var(--color-kumo-default);
+  font-size: 14px;
+  line-height: 1.75;
+}
+.ep-prose-preview h1,
+.ep-prose-preview h2,
+.ep-prose-preview h3 {
+  font-weight: 600;
+  color: var(--color-kumo-strong);
+  margin: 1.2em 0 0.5em;
+}
+.ep-prose-preview h1 { font-size: 1.5em; }
+.ep-prose-preview h2 { font-size: 1.3em; }
+.ep-prose-preview h3 { font-size: 1.12em; }
+.ep-prose-preview p { margin: 0 0 1em; }
+.ep-prose-preview a { color: var(--color-kumo-link); text-decoration: underline; }
+.ep-prose-preview ul,
+.ep-prose-preview ol { padding-left: 1.4em; margin: 0 0 1em; }
+.ep-prose-preview blockquote {
+  margin: 0 0 1em;
+  padding-left: 1em;
+  border-left: 2px solid var(--color-kumo-brand);
+  color: var(--color-kumo-subtle);
+}
+.ep-prose-preview pre {
+  background: var(--color-kumo-recessed);
+  border: 1px solid var(--color-kumo-line);
+  border-radius: 8px;
+  padding: 12px;
+  overflow: auto;
+  font-size: 12px;
+}
+.ep-prose-preview code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+.ep-prose-preview :not(pre) > code {
+  background: var(--color-kumo-recessed);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.ep-prose-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ep-prose-preview th,
+.ep-prose-preview td {
+  border: 1px solid var(--color-kumo-line);
+  padding: 6px 8px;
+  text-align: left;
+}
+.ep-prose-preview img { max-width: 100%; border-radius: 8px; }

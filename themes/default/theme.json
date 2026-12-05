@@ -1,0 +1,47 @@
+{
+  "id": "default",
+  "name": "EdgePress Default",
+  "version": "1.5.0",
+  "description": "Cloudflare 官网式前台：Kumo Token、深色导航、橙色圆角主视觉与卡片式内容。",
+  "author": "EdgePress",
+  "minVersion": "1.0.0",
+  "templates": {
+    "index": "templates/index.html",
+    "post": "templates/post.html",
+    "page": "templates/page.html",
+    "archive": "templates/archive.html",
+    "category": "templates/category.html",
+    "tag": "templates/tag.html",
+    "search": "templates/search.html",
+    "categories": "templates/categories.html",
+    "tags": "templates/tags.html",
+    "404": "templates/404.html"
+  },
+  "settings": {
+    "primaryColor": {
+      "type": "color",
+      "label": "主色",
+      "default": "#f6821f"
+    },
+    "primaryStrong": {
+      "type": "color",
+      "label": "强调色",
+      "default": "#c2560b"
+    },
+    "showAuthor": {
+      "type": "boolean",
+      "label": "显示作者信息",
+      "default": true
+    }
+  },
+  "defaults": {
+    "primaryColor": "#f6821f",
+    "primaryStrong": "#c2560b",
+    "showAuthor": true
+  },
+  "cssVarMap": {
+    "primaryColor": "--ep-orange",
+    "primaryStrong": "--ep-orange-strong"
+  },
+  "capabilities": ["posts", "pages", "categories", "tags", "search", "comments", "rss", "sitemap"]
+}

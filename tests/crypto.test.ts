@@ -1,0 +1,18 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_PBKDF2_ITERATIONS, resolvePbkdf2Iterations } from "../src/worker/lib/crypto";
+
+describe("password work factor", () => {
+  it("defaults when unset or invalid", () => {
+    expect(resolvePbkdf2Iterations(undefined)).toBe(DEFAULT_PBKDF2_ITERATIONS);
+    expect(resolvePbkdf2Iterations("")).toBe(DEFAULT_PBKDF2_ITERATIONS);
+    expect(resolvePbkdf2Iterations("abc")).toBe(DEFAULT_PBKDF2_ITERATIONS);
+    expect(resolvePbkdf2Iterations("-5")).toBe(DEFAULT_PBKDF2_ITERATIONS);
+  });
+
+  it("clamps extreme values into a usable range", () => {
+    expect(resolvePbkdf2Iterations("1")).toBe(10_000);
+    expect(resolvePbkdf2Iterations("10000000")).toBe(600_000);
+    expect(resolvePbkdf2Iterations("10000")).toBe(10_000);
+    expect(resolvePbkdf2Iterations("310000.9")).toBe(310_000);
+  });
+});

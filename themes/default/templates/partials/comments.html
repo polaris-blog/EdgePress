@@ -1,0 +1,76 @@
+{% if post.allow_comments %}
+<section class="comments" id="comments">
+  <h2>评论 <span>({{ comment_count }})</span></h2>
+
+  {% if comment_notice == "pending" %}
+  <div class="notice pending">评论已提交，审核通过后将显示。</div>
+  {% elif comment_notice == "ok" %}
+  <div class="notice ok">评论成功。</div>
+  {% elif comment_notice == "error" %}
+  <div class="notice error">评论提交失败，请检查必填内容或稍后再试。</div>
+  {% elif comment_notice == "closed" %}
+  <div class="notice error">该文章已关闭评论。</div>
+  {% endif %}
+
+  {% if comments %}
+  <ul class="comment-list">
+    {% for comment in comments %}
+    <li class="comment">
+      <span class="comment-avatar" aria-hidden="true">{{ comment.author_name | slice: 0, 1 }}</span>
+      <div class="comment-body">
+        <div class="comment-head">
+          <strong>{{ comment.author_name }}</strong>
+          {% if comment.is_admin == 1 %}<span class="owner">博主</span>{% endif %}
+          <time datetime="{{ comment.created_at }}">{{ comment.created_at | date }}</time>
+        </div>
+        <p class="comment-text">{{ comment.content }}</p>
+        {% if comment.replies %}
+        <ul class="comment-replies">
+          {% for reply in comment.replies %}
+          <li class="comment">
+            <span class="comment-avatar" aria-hidden="true">{{ reply.author_name | slice: 0, 1 }}</span>
+            <div class="comment-body">
+              <div class="comment-head">
+                <strong>{{ reply.author_name }}</strong>
+                {% if reply.is_admin == 1 %}<span class="owner">博主</span>{% endif %}
+                <time datetime="{{ reply.created_at }}">{{ reply.created_at | date }}</time>
+              </div>
+              <p class="comment-text">{{ reply.content }}</p>
+            </div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p style="color:var(--ep-muted);font-size:14px;margin:0 0 26px">还没有评论，来说两句吧。</p>
+  {% endif %}
+
+  {% if comments_enabled %}
+  <form class="comment-form" method="post" action="/api/public/comments">
+    <h3>发表评论</h3>
+    <p class="hint">邮箱不会公开。提交后可能需要审核。</p>
+    <input type="hidden" name="post_id" value="{{ post.id }}">
+    <input type="hidden" name="redirect" value="{{ post.url }}#comments">
+    <div class="honeypot" aria-hidden="true">
+      <label for="website">网站</label>
+      <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+    </div>
+    <div class="form-grid">
+      <input type="text" name="author_name" placeholder="昵称 *" required maxlength="80" autocomplete="name">
+      <input type="email" name="author_email" placeholder="邮箱（可选）" maxlength="160" autocomplete="email">
+    </div>
+    <textarea name="content" placeholder="写下你的想法…" required maxlength="5000"></textarea>
+    <div class="form-foot">
+      <span class="note">支持纯文本，请勿发布垃圾信息。</span>
+      <button class="btn btn-primary" type="submit">提交评论</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="notice error">评论功能已关闭。</div>
+  {% endif %}
+</section>
+{% endif %}

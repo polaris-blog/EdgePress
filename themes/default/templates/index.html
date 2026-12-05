@@ -1,0 +1,118 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="hero-band">
+  <div class="hero-card{% if pagination.page > 1 %} is-compact{% endif %}">
+    <div class="hero-inner">
+      {% if pagination.page == 1 %}<p class="hero-eyebrow">EdgePress · Cloudflare Native CMS</p>{% endif %}
+      <h1>{{ site.title }}</h1>
+      <p class="hero-sub">{% if pagination.page > 1 %}第 {{ pagination.page }} 页 · {{ site.description }}{% else %}{{ site.description }}{% endif %}</p>
+      {% if pagination.page == 1 %}
+      <div class="hero-actions">
+        <a class="btn btn-light" href="#latest">开始阅读</a>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{% if pagination.page == 1 %}
+<section class="stat-strip">
+  <div class="container stat-grid">
+    <div><strong>{{ site.post_count }}</strong><span>篇文章</span></div>
+    <div><strong>{{ site.category_count }}</strong><span>个分类</span></div>
+    <div><strong>{{ site.total_views }}</strong><span>次阅读</span></div>
+  </div>
+</section>
+{% endif %}
+
+{% if featured %}
+<section class="section container">
+  <div class="section-head">
+    <div>
+      <span class="section-kicker">Featured</span>
+      <h2 class="section-title">精选文章</h2>
+      <p class="section-desc">经过挑选的长文与深度实践。</p>
+    </div>
+  </div>
+  <div class="post-grid">
+    {% for post in featured %}
+      {% include "templates/partials/post-card.html" %}
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section soft" id="latest">
+  <div class="container">
+    <div class="section-head">
+      <div>
+        <span class="section-kicker">Latest</span>
+        <h2 class="section-title">最新文章</h2>
+        <p class="section-desc">来自边缘的最新思考、教程与实践记录。</p>
+      </div>
+      <a class="section-link" href="/archive">全部归档 →</a>
+    </div>
+    <div class="index-layout">
+      <div>
+        <div class="post-list">
+          {% for post in posts %}
+          <article class="post-row">
+            <a class="post-row-cover" href="{{ post.url }}" tabindex="-1" aria-hidden="true">
+              {% if post.cover_image %}
+              <img src="{{ post.cover_image }}" alt="{{ post.title }}" loading="lazy" decoding="async">
+              {% else %}
+              <span class="cover-fallback">{{ post.title | slice: 0, 1 }}</span>
+              {% endif %}
+            </a>
+            <div class="post-row-body">
+              <div class="card-meta">
+                {% if post.category_name %}<span class="badge">{{ post.category_name }}</span>{% endif %}
+                <time datetime="{{ post.published_at }}">{{ post.published_at | date }}</time>
+              </div>
+              <h3><a href="{{ post.url }}">{{ post.title }}</a></h3>
+              <p>{{ post.excerpt | truncate: 130 }}</p>
+              <div class="card-foot">
+                <span>{{ post.reading_time }} 分钟 · {{ post.views }} 次阅读</span>
+                <a class="arrow" href="{{ post.url }}">阅读全文 →</a>
+              </div>
+            </div>
+          </article>
+          {% endfor %}
+          {% if not posts %}
+          <div class="empty-state">
+            <strong>还没有发布文章</strong>
+            登录后台发布第一篇内容，或在初始化向导中载入示例内容。
+          </div>
+          {% endif %}
+        </div>
+        {% include "templates/partials/pagination.html" %}
+      </div>
+      <aside class="index-sidebar">
+        <div class="side-card">
+          <h4>分类</h4>
+          <ul class="side-list">
+            {% for category in categories %}
+            <li><a href="/category/{{ category.slug }}">{{ category.name }}<span class="count">{{ category.post_count }}</span></a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div class="side-card">
+          <h4>标签</h4>
+          <div class="chips">
+            {% for tag in tags %}
+            <a class="chip" href="/tag/{{ tag.slug }}">{{ tag.name }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="side-card rss-card">
+          <div>
+            <strong>订阅更新</strong>
+            <span>通过 RSS 获取新文章</span>
+          </div>
+          <a class="rss-ico" href="/rss.xml" aria-label="RSS">RSS</a>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}

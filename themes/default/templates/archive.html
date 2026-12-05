@@ -1,0 +1,28 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="container page-head">
+  <span class="kicker">Archive</span>
+  <h1>{{ page_title | default: "文章归档" }}</h1>
+  <p>{{ page_description | default: "按时间回顾发布过的全部文章。" }}</p>
+</section>
+
+<section class="container page-body">
+  {% for group in archive %}
+  <div class="archive-group">
+    <h2>{{ group.label }} <span>{{ group.posts | length }} 篇</span></h2>
+    <ul class="archive-list">
+      {% for post in group.posts %}
+      <li class="archive-item">
+        <time datetime="{{ post.published_at }}">{{ post.published_at | date }}</time>
+        <a href="{{ post.url }}">{{ post.title }}</a>
+        <span class="meta">{{ post.reading_time }} 分钟</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endfor %}
+  {% if not archive %}
+  <div class="empty-state"><strong>暂无归档内容</strong>发布文章后，这里会按月份自动整理。</div>
+  {% endif %}
+</section>
+{% endblock %}

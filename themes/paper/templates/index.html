@@ -1,0 +1,81 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="p-hero">
+  <div class="container">
+    <span class="kicker">EdgePress Journal · Vol. {{ site.year }}</span>
+    <h1>{{ site.title }}</h1>
+    <p>{{ site.description }}</p>
+    <div class="meta">
+      <span>{{ site.post_count }} 篇文章</span>
+      <span>{{ site.category_count }} 个分类</span>
+      <span>{{ site.total_views }} 次阅读</span>
+    </div>
+  </div>
+</section>
+
+<section class="p-section">
+  <div class="container">
+    <div class="p-layout" style="padding:0">
+      <div>
+        <div class="p-section-head">
+          <h2>{% if pagination.page == 1 %}最新文章{% else %}第 {{ pagination.page }} 页{% endif %}</h2>
+          <span>Latest</span>
+        </div>
+        {% for post in posts %}
+        <article class="p-post">
+          <span class="p-post-num">{{ loop.index }}</span>
+          <div>
+            <h3><a href="{{ post.url }}">{{ post.title }}</a></h3>
+            <p>{{ post.excerpt | truncate: 150 }}</p>
+            <div class="p-post-meta">
+              <span>{{ post.published_at | date }}</span>
+              {% if post.category_name %}<span>{{ post.category_name }}</span>{% endif %}
+              <span>{{ post.reading_time }} 分钟</span>
+            </div>
+          </div>
+          <a class="p-post-cover" href="{{ post.url }}" tabindex="-1" aria-hidden="true">
+            {% if post.cover_image %}
+            <img src="{{ post.cover_image }}" alt="{{ post.title }}" loading="lazy">
+            {% endif %}
+          </a>
+        </article>
+        {% endfor %}
+        {% if not posts %}
+        <div class="p-empty">还没有发布文章。</div>
+        {% endif %}
+
+        {% if pagination.totalPages > 1 %}
+        <nav class="p-pagination" aria-label="分页">
+          {% if pagination.prevUrl %}<a href="{{ pagination.prevUrl }}">← 上一页</a>{% else %}<span class="disabled">← 上一页</span>{% endif %}
+          {% for item in pagination.pages %}
+            {% if item.current %}<span class="current">{{ item.n }}</span>{% else %}<a href="{{ item.url }}">{{ item.n }}</a>{% endif %}
+          {% endfor %}
+          {% if pagination.nextUrl %}<a href="{{ pagination.nextUrl }}">下一页 →</a>{% else %}<span class="disabled">下一页 →</span>{% endif %}
+        </nav>
+        {% endif %}
+      </div>
+      <aside class="p-aside">
+        <div>
+          <h4>分类</h4>
+          <ul>
+            {% for category in categories %}
+            <li><a href="/category/{{ category.slug }}">{{ category.name }}</a><span class="count">{{ category.post_count }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+        <div>
+          <h4>标签</h4>
+          <div class="p-tags">
+            {% for tag in tags %}<a href="/tag/{{ tag.slug }}">#{{ tag.name }}</a>{% endfor %}
+          </div>
+          <h4 style="margin-top:26px">订阅</h4>
+          <ul>
+            <li><a href="/rss.xml">RSS Feed</a><span class="count">XML</span></li>
+            <li><a href="/archive">全部归档</a><span class="count">→</span></li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+{% endblock %}

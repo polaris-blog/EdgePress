@@ -1,0 +1,25 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="p-hero">
+  <div class="container">
+    <span class="kicker">Categories</span>
+    <h1>分类</h1>
+    <p>按主题浏览全部文章。</p>
+  </div>
+</section>
+<section class="p-section">
+  <div class="container">
+    {% for category in category_index %}
+    <div class="p-post">
+      <span class="p-post-num">{{ loop.index }}</span>
+      <div>
+        <h3><a href="/category/{{ category.slug }}">{{ category.name }}</a></h3>
+        <p>{{ category.description | default: "浏览该分类下的文章。" }}</p>
+      </div>
+      <span class="p-post-meta">{{ category.post_count }} 篇</span>
+    </div>
+    {% endfor %}
+    {% if not category_index %}<div class="p-empty">还没有分类。</div>{% endif %}
+  </div>
+</section>
+{% endblock %}

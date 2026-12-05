@@ -1,0 +1,113 @@
+import { SETTINGS_DEFAULTS } from "../../shared/settings";
+import type { SiteSettings } from "../../shared/types";
+import type { Env } from "../types";
+import { all } from "../lib/db";
+import { nowIso } from "../lib/dates";
+import { cacheDelete, cacheGet, cachePut, clearMemoryCache } from "../services/cache";
+
+const CACHE_KEY = "settings:v1";
+const CACHE_TTL = 300;
+
+/** Coalesces concurrent cold-start reads so one isolate reads KV/D1 once. */
+let inflight: Promise<SiteSettings> | null = null;
+
+function normalize(record: Record<string, unknown>): SiteSettings {
+  const settings = { ...SETTINGS_DEFAULTS } as unknown as Record<string, unknown>;
+  for (const [key, value] of Object.entries(record)) {
+    if (!(key in SETTINGS_DEFAULTS)) continue;
+    const fallback = (SETTINGS_DEFAULTS as unknown as Record<string, unknown>)[key];
+    if (typeof fallback === "number") {
+      const num = typeof value === "number" ? value : Number(value);
+      settings[key] = Number.isFinite(num) ? num : fallback;
+    } else if (typeof fallback === "boolean") {
+      settings[key] = value === true || value === "true" || value === 1;
+    } else if (Array.isArray(fallback)) {
+      settings[key] = Array.isArray(value) ? value : fallback;
+    } else {
+      settings[key] = typeof value === "string" ? value : String(value ?? "");
+    }
+  }
+  settings.posts_per_page = Math.min(50, Math.max(1, Number(settings.posts_per_page) || 8));
+  settings.content_version = String(settings.content_version ?? "1");
+  return settings as unknown as SiteSettings;
+}
+
+async function loadSettings(env: Env): Promise<SiteSettings> {
+  try {
+    const rows = await all<{ key: string; value: string }>(env.DB, "SELECT key, value FROM settings");
+    const record: Record<string, unknown> = {};
+    for (const row of rows) {
+      try {
+        record[row.key] = JSON.parse(row.value);
+      } catch {
+        record[row.key] = row.value;
+      }
+    }
+    return normalize(record);
+  } catch {
+    return { ...SETTINGS_DEFAULTS };
+  }
+}
+
+export async function getSettings(env: Env, useCache = true): Promise<SiteSettings> {
+  // `useCache === false` means "read what I just wrote": never join an
+  // in-flight read that may predate the write.
+  if (!useCache) return loadSettings(env);
+  const cached = await cacheGet<SiteSettings>(env.CACHE, CACHE_KEY);
+  if (cached) return normalize(cached as unknown as Record<string, unknown>);
+  if (!inflight) {
+    inflight = loadSettings(env);
+    // Clear after settling so the next cold read can retry instead of
+    // reusing a rejected promise.
+    inflight.then(
+      () => {
+        inflight = null;
+      },
+      () => {
+        inflight = null;
+      },
+    );
+  }
+  return inflight;
+}
+
+export async function saveSettings(env: Env, patch: Partial<SiteSettings>): Promise<SiteSettings> {
+  const timestamp = nowIso();
+  const statements: D1PreparedStatement[] = [];
+  for (const [key, value] of Object.entries(patch)) {
+    if (!(key in SETTINGS_DEFAULTS)) continue;
+    statements.push(
+      env.DB.prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+      ).bind(key, JSON.stringify(value), timestamp),
+    );
+  }
+  if (statements.length) await env.DB.batch(statements);
+  await cacheDelete(env.CACHE, [CACHE_KEY]);
+  const settings = await loadSettings(env);
+  // Write-through on mutation only: read paths no longer spend KV write quota
+  // (free plan: 1,000 writes/day) every time the five-minute TTL lapses.
+  await cachePut(env.CACHE, CACHE_KEY, settings, CACHE_TTL);
+  return settings;
+}
+
+export async function initializeSettings(env: Env): Promise<void> {
+  const timestamp = nowIso();
+  const statements = Object.entries(SETTINGS_DEFAULTS).map(([key, value]) =>
+    env.DB.prepare(
+      "INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
+    ).bind(key, JSON.stringify(value), timestamp),
+  );
+  await env.DB.batch(statements);
+  await cacheDelete(env.CACHE, [CACHE_KEY]);
+}
+
+export async function bumpContentVersion(env: Env): Promise<string> {
+  const settings = await getSettings(env, false);
+  const next = String(Number(settings.content_version || 0) + 1);
+  await saveSettings(env, { content_version: next });
+  // Content changed: drop per-isolate aggregates (taxonomies, site totals) so
+  // the next render recomputes them instead of serving stale counts.
+  clearMemoryCache();
+  return next;
+}

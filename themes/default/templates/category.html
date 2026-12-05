@@ -1,0 +1,21 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="container page-head">
+  <span class="kicker">Category</span>
+  <h1>{{ category.name }}</h1>
+  <p>{{ category.description | default: "该分类下的全部文章。" }}</p>
+</section>
+
+<section class="container page-body">
+  {% if posts %}
+  <div class="post-grid">
+    {% for post in posts %}
+      {% include "templates/partials/post-card.html" %}
+    {% endfor %}
+  </div>
+  {% include "templates/partials/pagination.html" %}
+  {% else %}
+  <div class="empty-state"><strong>该分类还没有文章</strong>发布文章时选择这个分类即可显示。</div>
+  {% endif %}
+</section>
+{% endblock %}

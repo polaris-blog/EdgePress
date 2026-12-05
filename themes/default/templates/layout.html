@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0a0a0b">
+  <script>
+    (function () {
+      var dark = false;
+      try {
+        var stored = localStorage.getItem("ep-mode");
+        dark = stored === "dark" || ((!stored || stored === "system") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      } catch (error) {
+        dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      }
+      document.documentElement.setAttribute("data-mode", dark ? "dark" : "light");
+    })();
+  </script>
+  <title>{{ meta.title }}</title>
+  <meta name="description" content="{{ meta.description }}">
+  {% if meta.keywords %}<meta name="keywords" content="{{ meta.keywords }}">{% endif %}
+  {% if meta.robots %}<meta name="robots" content="{{ meta.robots }}">{% endif %}
+  <link rel="canonical" href="{{ meta.canonical }}">
+  <meta property="og:type" content="{{ meta.type }}">
+  <meta property="og:site_name" content="{{ site.title }}">
+  <meta property="og:title" content="{{ meta.title }}">
+  <meta property="og:description" content="{{ meta.description }}">
+  <meta property="og:url" content="{{ meta.canonical }}">
+  {% if meta.ogImage %}<meta property="og:image" content="{{ meta.ogImage }}">{% endif %}
+  <meta name="twitter:card" content="{% if meta.ogImage %}summary_large_image{% else %}summary{% endif %}">
+  <meta name="twitter:title" content="{{ meta.title }}">
+  <meta name="twitter:description" content="{{ meta.description }}">
+  <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="/rss.xml">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ theme.styleUrl }}">
+  <style>{{{ theme.vars }}}</style>
+  <meta name="generator" content="EdgePress">
+  {{{ meta.jsonLd }}}
+  {{{ extraHead }}}
+</head>
+<body class="{{ bodyClass }}">
+  <a href="#main" class="sr-only">跳到主要内容</a>
+  {% include "templates/partials/header.html" %}
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+  {% include "templates/partials/footer.html" %}
+  <script src="/static/site.js" defer></script>
+  {{{ extraFooter }}}
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "edgepress",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Bindings (D1 / KV / R2) are configured in the Cloudflare Dashboard.
+  // Do NOT add production binding IDs here: Dashboard bindings are the source
+  // of truth for Git-integrated deployments. See docs/CLOUDFLARE-BINDINGS.md.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "none"
+  },
+  "rules": [
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.html", "**/*.sql", "**/*.css"], "fallthrough": true }
+  ],
+  "triggers": {
+    "crons": ["17 * * * *"]
+  },
+  "vars": {
+    "ENVIRONMENT": "production"
+  }
+}

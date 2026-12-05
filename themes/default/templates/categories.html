@@ -1,0 +1,22 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="container page-head">
+  <span class="kicker">Categories</span>
+  <h1>全部分类</h1>
+  <p>按主题浏览全部文章。</p>
+</section>
+<section class="container page-body">
+  <div class="cat-grid">
+    {% for category in category_index %}
+    <a class="cat-card" href="/category/{{ category.slug }}">
+      <h2>{{ category.name }}</h2>
+      <p>{{ category.description | default: "浏览该分类下的文章。" }}</p>
+      <span>{{ category.post_count }} 篇文章 →</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% if not category_index %}
+  <div class="empty-state"><strong>还没有分类</strong>在后台创建分类后显示在这里。</div>
+  {% endif %}
+</section>
+{% endblock %}

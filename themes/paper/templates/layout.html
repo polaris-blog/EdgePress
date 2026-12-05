@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ meta.title }}</title>
+  <meta name="description" content="{{ meta.description }}">
+  {% if meta.robots %}<meta name="robots" content="{{ meta.robots }}">{% endif %}
+  <link rel="canonical" href="{{ meta.canonical }}">
+  <meta property="og:type" content="{{ meta.type }}">
+  <meta property="og:title" content="{{ meta.title }}">
+  <meta property="og:description" content="{{ meta.description }}">
+  <meta property="og:url" content="{{ meta.canonical }}">
+  {% if meta.ogImage %}<meta property="og:image" content="{{ meta.ogImage }}">{% endif %}
+  <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="/rss.xml">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ theme.styleUrl }}">
+  <style>{{{ theme.vars }}}</style>
+  <meta name="generator" content="EdgePress">
+  {{{ meta.jsonLd }}}
+  {{{ extraHead }}}
+</head>
+<body>
+  <header class="p-header">
+    <div class="container p-header-inner">
+      <a class="p-brand" href="/">{{ site.title }}<span>.</span></a>
+      <nav class="p-nav" aria-label="主导航">
+        {% for item in site.menu %}<a href="{{ item.url }}">{{ item.label }}</a>{% endfor %}
+        <a href="/search">搜索</a>
+      </nav>
+      <a class="p-admin" href="/admin/">管理</a>
+    </div>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer style="border-top:1px solid var(--p-line);margin-top:30px">
+    <div class="container p-footer">
+      <span>{{ site.footer_text }}</span>
+      <span>© {{ site.year }} {{ site.title }} · RSS / Sitemap</span>
+    </div>
+  </footer>
+  <script src="/static/site.js" defer></script>
+  {{{ extraFooter }}}
+</body>
+</html>

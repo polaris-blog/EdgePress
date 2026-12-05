@@ -1,0 +1,18 @@
+{% extends "templates/layout.html" %}
+{% block content %}
+<section class="container page-head">
+  <span class="kicker">Tags</span>
+  <h1>全部标签</h1>
+  <p>从一个关键词出发，找到相关文章。</p>
+</section>
+<section class="container page-body">
+  <div class="chip-cloud">
+    {% for tag in tag_index %}
+    <a class="chip chip-lg" href="/tag/{{ tag.slug }}"># {{ tag.name }} <span>{{ tag.post_count }}</span></a>
+    {% endfor %}
+  </div>
+  {% if not tag_index %}
+  <div class="empty-state"><strong>还没有标签</strong>为文章添加标签后显示在这里。</div>
+  {% endif %}
+</section>
+{% endblock %}
