@@ -157,13 +157,6 @@ EdgePress 不保存历史 URL 重定向。修改永久链接结构后，旧链�
 - 联网插件执行比普通插件慢约 40%，且同一 isolate 内串行；不要在 `head.afterRender` / `footer.afterRender` 中联网。
 - 域名不再需要白名单；如果请求仍失败，检查 Worker 自身出站网络策略与目标服务是否可达。
 
-### GitHub 卡片插件没有渲染
-
-- 确认正文里是 `[[github:owner/repo]]`（或 `[[gh:owner/repo]]`），保存后打开文章页；后台编辑器预览也会触发渲染。
-- 确认插件已启用，且配置/日志里没有 `GitHub API 403/404`：未配置 token 时每小时只有 60 次请求，超限会降级为普通链接。
-- 卡片 HTML 走页面缓存，改完插件后在后台清理缓存再看。
-- 仓库描述、语言等来自 GitHub API，插件已做 HTML 转义；自定义样式请改插件源码里的内联 `style`。
-
 ### 保存文章/评论被插件拒绝
 
 - 返回「插件拒绝保存：…」说明某个 `post.beforeCreate` / `post.beforeUpdate` 插件调用了 `ctx.reject()`；按提示修改内容，或先在插件页停用该插件。

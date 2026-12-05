@@ -351,12 +351,7 @@ QuickJS 是解释器沙箱，不是绝对安全的多租户隔离边界。EdgePr
 
 ## 示例
 
-仓库中有两个可直接粘贴的示例：
-
-- [`plugins/example-plugin/plugin.js`](../plugins/example-plugin/plugin.js)：日志与 meta 注入。
-- [`plugins/github-card/plugin.js`](../plugins/github-card/plugin.js)：把正文里的 `[[github:owner/repo]]` 渲染成 GitHub 仓库卡片，演示 `post.content` 过滤器 + `ctx.fetch` + `ctx.cache`。
-
-`example-plugin` 会：
+仓库中的 [`plugins/example-plugin/plugin.js`](../plugins/example-plugin/plugin.js) 可直接粘贴到后台。它会：
 
 - 在文章发布时写日志；
 - 在评论创建时写日志；

@@ -10,6 +10,10 @@ node_modules/
 dist/
 .output/
 src/worker/vendor/*.wasm
+
+# ---- 本地维护、不纳入仓库的插件 ----
+plugins/github-card/
+tests/github-card-plugin.test.ts
 *.tsbuildinfo
 
 # ---- Cloudflare / Wrangler 本地状态 ----

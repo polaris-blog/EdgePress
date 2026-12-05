@@ -110,7 +110,6 @@ src/admin/                  React + Kumo 后台 SPA
 src/shared/                 前后台共享的类型与设置定义
 themes/default|paper/       主题清单 theme.json + 模板 + CSS
 plugins/example-plugin/     QuickJS 示例插件源码
-plugins/github-card/        GitHub 仓库卡片插件（post.content + ctx.fetch + ctx.cache）
 migrations/                 版本化 D1 SQL
 public/                     前台静态资源（site.js、favicon）
 docs/                       部署、绑定、数据库、主题、插件、安全与设计文档
