@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createNetworkGateway,
+  DEFAULT_USER_AGENT,
   NETWORK_LIMITS,
   normalizeBody,
   normalizeHeaders,
@@ -173,6 +174,22 @@ describe("createNetworkGateway", () => {
     await client.request({ url: "https://api.example.com/x", method: "POST", body: "a" });
     await client.request({ url: "https://api.example.com/x", method: "POST", body: "b" });
     expect(calls).toBe(2);
+  });
+
+  it("adds a fallback User-Agent when the plugin omits one", async () => {
+    const seen: Record<string, string>[] = [];
+    const fetchImpl = ((_: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(init?.headers as Record<string, string>);
+      return Promise.resolve(new Response("ok"));
+    }) as unknown as typeof fetch;
+    await gateway({ fetchImpl }).request({ url: "https://api.example.com/x" });
+    expect(seen[0]?.["user-agent"]).toBe(DEFAULT_USER_AGENT);
+
+    await gateway({ fetchImpl, limits: {} }).request({
+      url: "https://api.example.com/y",
+      headers: { "user-agent": "custom-agent" },
+    });
+    expect(seen[1]?.["user-agent"]).toBe("custom-agent");
   });
 
   it("audits host and path without the query string", async () => {

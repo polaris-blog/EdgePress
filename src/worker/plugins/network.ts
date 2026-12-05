@@ -24,6 +24,9 @@ export const NETWORK_LIMITS = {
 /** Headers the Fetch API owns; passing them through would throw or be ignored. */
 const RESERVED_HEADERS = new Set(["host", "content-length", "connection", "transfer-encoding"]);
 
+/** Fallback UA so an API that requires one never sees an empty header. */
+export const DEFAULT_USER_AGENT = "EdgePress-Plugin/1.0 (+https://github.com/polaris-blog/EdgePress)";
+
 export interface NetworkCall {
   url: string;
   method?: string;
@@ -174,6 +177,9 @@ export function createNetworkGateway(options: NetworkGatewayOptions): NetworkGat
     try {
       for (let hop = 0; hop <= limits.maxRedirects; hop += 1) {
         const requestHeaders = { ...headers };
+        // Some APIs (GitHub especially) reject requests without a User-Agent.
+        // Plugins usually set their own; this is only a safety net.
+        if (!requestHeaders["user-agent"]) requestHeaders["user-agent"] = DEFAULT_USER_AGENT;
         if (body !== undefined && !requestHeaders["content-type"]) {
           requestHeaders["content-type"] = "application/json";
         }
