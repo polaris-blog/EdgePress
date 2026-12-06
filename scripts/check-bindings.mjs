@@ -70,6 +70,13 @@ if (status.needsProvisioning) {
   );
   console.log("  · 如果账号里已经有同名资源，会直接复用；想指定已有资源就填 database_id / id。");
 }
-if (config.vars?.PBKDF2_ITERATIONS === "150000") {
-  console.log("  · PBKDF2_ITERATIONS=150000：免费计划请改成 10000，否则登录会超 CPU 配额。");
+const iterations = config.vars?.PBKDF2_ITERATIONS;
+if (iterations === undefined) {
+  console.log("  · PBKDF2_ITERATIONS 未设置：默认 10000（适配免费计划），Paid 计划建议 150000。");
+} else if (Number(iterations) >= 100_000) {
+  console.log(
+    `  · PBKDF2_ITERATIONS=${iterations}：约 60ms+ 原生 CPU，免费计划（10ms/请求）会登录超限；仅 Paid 计划可用。`,
+  );
+} else {
+  console.log(`  · PBKDF2_ITERATIONS=${iterations}：适配免费计划 CPU 配额。`);
 }

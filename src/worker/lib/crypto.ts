@@ -25,12 +25,17 @@ export async function sha256Hex(value: string): Promise<string> {
 }
 
 /**
- * Default work factor. Measured on a modern x86 host, 150k PBKDF2-SHA256
- * iterations take ~110ms of native CPU, which exceeds the Workers Free plan
- * budget (10ms/invocation). Deployments that must stay on the free plan can set
- * the `PBKDF2_ITERATIONS` var to ~10,000 and accept weaker offline resistance.
+ * Default work factor: 10,000 iterations.
+ *
+ * Measured 5.7ms of native CPU (~90ms at 150,000), so this is the only value
+ * that fits the Workers Free plan budget of 10ms per invocation together with
+ * the rest of the login request. Paid deployments should raise
+ * `PBKDF2_ITERATIONS` to 150,000 for stronger offline resistance.
+ *
+ * The iteration count is stored inside each hash (`pbkdf2$iterations$salt$hash`),
+ * so changing the default never invalidates already stored passwords.
  */
-export const DEFAULT_PBKDF2_ITERATIONS = 150_000;
+export const DEFAULT_PBKDF2_ITERATIONS = 10_000;
 const MIN_PBKDF2_ITERATIONS = 10_000;
 const MAX_PBKDF2_ITERATIONS = 600_000;
 

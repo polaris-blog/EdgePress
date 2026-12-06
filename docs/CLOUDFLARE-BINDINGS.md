@@ -86,7 +86,7 @@ Dashboard 只适合临时排查，不适合作为长期配置来源。
 
 - `ENVIRONMENT`：`production`
 - `SITE_URL`：可选，也可留空后在后台设置页填写
-- `PBKDF2_ITERATIONS`：密码哈希工作因子。默认 `150000`；免费计划（10ms CPU/请求）必须设为 `10000`，否则登录超时
+- `PBKDF2_ITERATIONS`：密码哈希工作因子。默认 `10000`（约 5.7ms，适配免费计划 10ms CPU/请求）；Workers Paid 建议改为 `150000`（约 90ms）
 
 真正的密钥才用 Secret（`wrangler secret put NAME`），Secret 不会随部署清除。
 EdgePress 自身不需要任何 Secret。

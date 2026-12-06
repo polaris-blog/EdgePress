@@ -6,9 +6,10 @@ export interface Env {
   ENVIRONMENT?: string;
   SITE_URL?: string;
   /**
-   * PBKDF2 work factor. Defaults to 150,000 (secure, ~110ms native CPU).
-   * Workers Free allows 10ms per invocation, so a free-plan deployment should
-   * set ~10,000 and accept weaker offline resistance.
+   * PBKDF2 work factor. Defaults to 10,000 (~5.7ms) so a Free-plan deployment
+   * stays inside the 10ms CPU budget; paid plans should raise it to 150,000
+   * (~90ms) for stronger offline resistance. Stored hashes carry their own
+   * iteration count, so raising it later does not invalidate old passwords.
    */
   PBKDF2_ITERATIONS?: string;
 }
