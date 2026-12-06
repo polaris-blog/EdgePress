@@ -445,7 +445,8 @@ export default function PluginsPage() {
             插件配置 · {configPlugin?.name}
           </Dialog.Title>
           <Dialog.Description className="mt-1 text-xs text-kumo-subtle">
-            配置以 JSON 保存，插件通过 <code className="rounded bg-kumo-tint px-1">ctx.config</code> 读取。
+            配置保存在 D1，插件通过 <code className="rounded bg-kumo-tint px-1">ctx.config</code> 读取。字段来自插件源码中的{" "}
+            <code className="rounded bg-kumo-tint px-1">settings</code> 声明。
           </Dialog.Description>
           {configFields.length === 0 ? (
             <p className="mt-4 rounded-lg border border-dashed border-kumo-line px-4 py-6 text-center text-xs text-kumo-subtle">

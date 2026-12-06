@@ -1,12 +1,13 @@
-import { Input, Select, Switch } from "@cloudflare/kumo";
+import { Input, Select, SensitiveInput, Switch } from "@cloudflare/kumo";
 import type { ThemeSetting } from "../lib/types";
 
 /**
  * One control per declared setting. Shared by the theme config dialog and the
  * plugin config dialog so both render identical controls for the same schema.
  *
- * `secret` masks the value (used for keys like `token`) without changing the
- * stored type.
+ * `secret` renders Kumo's SensitiveInput (masked, reveal + copy buttons, same
+ * h-9 field height). A plain `type="password"` Input looked empty and invited
+ * the browser's password manager to offer autofill on a non-credential field.
  */
 export function ConfigField({
   settingKey,
@@ -80,11 +81,22 @@ export function ConfigField({
       />
     );
   }
+  if (secret) {
+    return (
+      <SensitiveInput
+        label={label}
+        description={setting.description}
+        placeholder="未设置，留空即可"
+        autoComplete="off"
+        value={String(value)}
+        onValueChange={(next) => onChange(next)}
+      />
+    );
+  }
   return (
     <Input
       label={label}
       description={setting.description}
-      type={secret ? "password" : "text"}
       value={String(value)}
       onChange={(event) => onChange(event.target.value)}
     />
