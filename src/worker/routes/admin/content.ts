@@ -240,6 +240,10 @@ content.put("/posts/:id", async (c) => {
     // not write dozens of rows; explicit saves still record a version.
     const autosave = c.req.query("autosave") === "1";
     await updatePost(c.env, id, input, payload.tags ?? [], user.id, { revision: !autosave });
+    // Resolve the public URL before the version bump (which drops the settings
+    // cache) and return it, so the editor does not need a follow-up full GET.
+    const settings = await getSettings(c.env);
+    const publicUrl = postUrl(settings, { type: input.type, slug: input.slug });
     if (input.status === "published" || existing.status === "published") {
       await bumpContentVersion(c.env);
     }
@@ -256,7 +260,7 @@ content.put("/posts/:id", async (c) => {
     } else {
       await runHook(c.env, "post.afterUpdate", { post: { id, title: input.title, slug: input.slug }, user });
     }
-    return ok(c, { id, slug: input.slug, status: input.status, updated_at: nowIso() });
+    return ok(c, { id, slug: input.slug, status: input.status, updated_at: nowIso(), url: publicUrl });
   } catch (error) {
     return fail(c, errorMessage(error), 400);
   }
@@ -301,6 +305,48 @@ content.post("/posts/bulk", async (c) => {
     targetId: body.data.ids.join(","),
   });
   return ok(c, { affected: body.data.ids.length });
+});
+
+const quickStatusSchema = z.object({ status: z.enum(["draft", "published", "trash"]) });
+
+/**
+ * Status-only mutation for list-row actions.
+ *
+ * The list used to GET the whole article (content_md + content_html, up to
+ * 400KB) and PUT it back just to flip a status: two large transfers per click.
+ * This endpoint touches ownership, the status column and the cache version only.
+ */
+content.post("/posts/:id/status", async (c) => {
+  const user = currentUser(c);
+  const id = intParam(c.req.param("id"));
+  const post = await getPostBrief(c.env, id);
+  if (!post) return fail(c, "内容不存在。", 404);
+  if (!canEditPost(user, post.author_id)) return fail(c, "权限不足。", 403);
+  const body = await readJson(c, quickStatusSchema);
+  if (!body.ok) return body.response;
+  const next = body.data.status;
+  if (next === "published" && !canPublishContent(user)) {
+    return fail(c, "当前角色不能发布内容。", 403);
+  }
+  // Same rule as the full update: a contributor cannot unpublish published work.
+  if (next !== "published" && post.status === "published" && !canPublishContent(user)) {
+    return fail(c, "当前角色不能取消发布。", 403);
+  }
+  if (post.status === next) return ok(c, { id, status: next });
+  await setPostStatus(c.env, id, next);
+  await bumpContentVersion(c.env);
+  await addAuditLog(c.env, {
+    userId: user.id,
+    action: `post.${next}`,
+    targetType: post.type,
+    targetId: id,
+    detail: post.title,
+    ip: c.req.header("cf-connecting-ip") ?? "",
+  });
+  if (next === "published") {
+    await runHook(c.env, "post.published", { post: { id, title: post.title, slug: post.slug }, user });
+  }
+  return ok(c, { id, status: next });
 });
 
 content.post("/posts/:id/publish", async (c) => {

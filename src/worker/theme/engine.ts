@@ -32,7 +32,12 @@ interface Token {
   line: number;
 }
 
-const astCache = new Map<string, { source: string; nodes: Node[] }>();
+/**
+ * Parsed templates keyed by the theme package object, not by a
+ * `id@version:name` string: the same package instance is reused for a whole
+ * render, which removes a string concatenation and hash per include.
+ */
+let astCache = new Map<ThemePackage, Map<string, { source: string; nodes: Node[] }>>();
 
 export class TemplateError extends Error {
   constructor(message: string) {
@@ -437,18 +442,28 @@ function parseNodes(tokens: Token[], start = 0, stopTags: string[] = []): { node
 }
 
 function getAst(theme: ThemePackage, templateName: string, source: string): Node[] {
-  const key = `${theme.id}@${theme.version}:${templateName}`;
-  const cached = astCache.get(key);
+  let perTheme = astCache.get(theme);
+  if (!perTheme) {
+    perTheme = new Map();
+    astCache.set(theme, perTheme);
+  }
+  const cached = perTheme.get(templateName);
   if (cached && cached.source === source) return cached.nodes;
   const parsed = parseNodes(tokenize(source));
-  astCache.set(key, { source, nodes: parsed.nodes });
+  perTheme.set(templateName, { source, nodes: parsed.nodes });
   return parsed.nodes;
 }
 
 /* ------------------------------ evaluation ----------------------------- */
 
+const NEEDS_ESCAPE = /[&<>"']/;
+
 function escapeHtml(value: unknown): string {
-  return String(value)
+  const text = String(value);
+  // Most rendered values (titles, dates, URLs without query strings, slugs) have
+  // no special characters: one regex test beats five replace passes.
+  if (!NEEDS_ESCAPE.test(text)) return text;
+  return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -563,6 +578,15 @@ function truthy(value: unknown): boolean {
   return Boolean(value);
 }
 
+/**
+ * Loop scopes copy the context (`{ ...context, ...extra }`).
+ *
+ * A prototype-chained scope allocates less per iteration, but V8 then serves
+ * every `site.*` / `meta.*` lookup through the prototype chain and the object
+ * goes into dictionary mode: an interleaved benchmark measured the spread
+ * version 6% faster end-to-end than the prototype one. Micro-allocation wins
+ * are not worth slower property access on the hot path.
+ */
 function childScope(context: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
   return { ...context, ...extra };
 }
@@ -715,5 +739,5 @@ function fallbackTemplateName(theme: ThemePackage, name: string): string {
 }
 
 export function clearTemplateCache(): void {
-  astCache.clear();
+  astCache = new Map();
 }

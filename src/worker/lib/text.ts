@@ -36,12 +36,20 @@ export function excerptFromMarkdown(markdown: string, length = 180): string {
   return plain.length > length ? `${plain.slice(0, length).trimEnd()}…` : plain;
 }
 
-export function readingTime(markdown: string): number {
-  const plain = stripHtml(markdown);
+/**
+ * Reading time for plain text (no Markdown/HTML). Callers that already produced
+ * the plain text reuse it instead of scanning the document a second time.
+ */
+export function readingTimeFromText(plain: string): number {
   const cjk = (plain.match(/[\u4e00-\u9fff]/g) ?? []).length;
   const words = plain.replace(/[\u4e00-\u9fff]/g, " ").split(/\s+/).filter(Boolean).length;
   const minutes = Math.ceil(cjk / 400 + words / 220);
   return Math.max(1, minutes);
+}
+
+/** Kept for callers that only have Markdown at hand. */
+export function readingTime(markdown: string): number {
+  return readingTimeFromText(stripHtml(markdown));
 }
 
 /**

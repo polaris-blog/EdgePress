@@ -8,27 +8,49 @@ interface BoundCall {
   values: unknown[];
 }
 
-/** Minimal D1 stand-in that records bindings and answers from a handler. */
+/** Minimal D1 stand-in that records bindings and counts network round-trips. */
 function fakeDb(handler: (sql: string) => { rows?: unknown[]; row?: unknown }): {
   db: D1Database;
   calls: BoundCall[];
+  roundTrips: () => number;
 } {
   const calls: BoundCall[] = [];
+  let trips = 0;
   const db = {
     prepare(sql: string) {
+      const statement = (values: unknown[]) => ({
+        sql,
+        values,
+        all: async () => {
+          trips += 1;
+          return { results: handler(sql).rows ?? [] };
+        },
+        first: async () => {
+          trips += 1;
+          return handler(sql).row ?? null;
+        },
+      });
       return {
         bind(...values: unknown[]) {
           calls.push({ sql, values });
-          const answer = handler(sql);
-          return {
-            all: async () => ({ results: answer.rows ?? [] }),
-            first: async () => answer.row ?? null,
-          };
+          return statement(values);
         },
+        ...statement([]),
       };
     },
+    // Repositories send COUNT + page query as one batch (single round-trip).
+    async batch(statements: { sql: string }[]) {
+      trips += 1;
+      return statements.map((item) => {
+        const answer = handler(item.sql);
+        if (/COUNT\(/i.test(item.sql)) {
+          return { results: answer.row !== undefined ? [answer.row] : [] };
+        }
+        return { results: answer.rows ?? [] };
+      });
+    },
   } as unknown as D1Database;
-  return { db, calls };
+  return { db, calls, roundTrips: () => trips };
 }
 
 describe("normalizePage", () => {
@@ -69,6 +91,15 @@ describe("listPublished pagination", () => {
     expect(typeof offset).toBe("number");
     expect(Number.isInteger(offset)).toBe(true);
     expect(result.page).toBe(1);
+  });
+
+  it("fetches count and rows in a single round-trip", async () => {
+    const { db, roundTrips } = fakeDb(() => ({ rows: [], row: { n: 0 } }));
+    const env = { DB: db } as unknown as Env;
+    await listPublished(env, { page: 1, perPage: 8 });
+    // Count + page query arrive in one batch (one round-trip). With no rows the
+    // tag lookup is skipped; the old code paid a separate round-trip for COUNT.
+    expect(roundTrips()).toBe(1);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import type { Paginated } from "../../shared/types";
-import { all, count, first, run } from "../lib/db";
+import { all, count, countWithRows, first, prepare, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike } from "../lib/text";
 import { normalizePage, pageOffset } from "../lib/pagination";
@@ -47,19 +47,18 @@ export async function listComments(
     params.push(like, like, like);
   }
   const whereSql = where.join(" AND ");
-  const total = await count(
+  const { total, rows } = await countWithRows<CommentRecord>(
     env.DB,
-    `SELECT COUNT(*) AS n FROM comments c JOIN posts p ON p.id = c.post_id WHERE ${whereSql}`,
-    ...params,
-  );
-  const rows = await all<CommentRecord>(
-    env.DB,
-    `SELECT c.*, p.title AS post_title, p.slug AS post_slug
-     FROM comments c JOIN posts p ON p.id = c.post_id
-     WHERE ${whereSql} ORDER BY c.created_at DESC LIMIT ? OFFSET ?`,
-    ...params,
-    perPage,
-    pageOffset(page, perPage),
+    prepare(env.DB, `SELECT COUNT(*) AS n FROM comments c JOIN posts p ON p.id = c.post_id WHERE ${whereSql}`, ...params),
+    prepare(
+      env.DB,
+      `SELECT c.*, p.title AS post_title, p.slug AS post_slug
+       FROM comments c JOIN posts p ON p.id = c.post_id
+       WHERE ${whereSql} ORDER BY c.created_at DESC LIMIT ? OFFSET ?`,
+      ...params,
+      perPage,
+      pageOffset(page, perPage),
+    ),
   );
   return { items: rows, page, perPage, total, totalPages: Math.max(1, Math.ceil(total / perPage)) };
 }
@@ -143,14 +142,14 @@ export async function getApprovedCommentTree(env: Env, postId: number): Promise<
   const roots: CommentRecord[] = [];
   const children = new Map<number, CommentRecord[]>();
   for (const comment of byId.values()) {
-    const parentId = comment.parent_id;
     // Walk up to the visible root: either a parentless comment or one whose
-    // parent is no longer part of the approved set.
+    // parent is no longer part of the approved set. The depth cap replaces the
+    // per-comment Set that was allocated only to survive parent cycles.
     let rootId: number | null = null;
-    let cursor = parentId;
-    const seen = new Set<number>([comment.id]);
-    while (cursor !== null && cursor !== undefined && byId.has(cursor) && !seen.has(cursor)) {
-      seen.add(cursor);
+    let cursor = comment.parent_id;
+    let depth = 0;
+    while (cursor !== null && cursor !== undefined && byId.has(cursor) && depth < 8) {
+      depth += 1;
       const parent = byId.get(cursor)!;
       if (parent.parent_id === null || parent.parent_id === undefined || !byId.has(parent.parent_id)) {
         rootId = parent.id;

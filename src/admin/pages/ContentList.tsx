@@ -112,17 +112,8 @@ export function ContentListPage({ type }: { type: "post" | "page" }) {
 
   async function changeStatus(post: Post, next: "published" | "draft" | "trash") {
     try {
-      const full = await api<Post>(`/admin/posts/${post.id}`);
-      await api(`/admin/posts/${post.id}`, {
-        method: "PUT",
-        body: {
-          ...full,
-          type: full.type,
-          tags: full.tags.map((tag) => tag.name),
-          category_id: full.category_id,
-          status: next,
-        },
-      });
+      // Status-only endpoint: no article body is downloaded or re-uploaded.
+      await api(`/admin/posts/${post.id}/status`, { method: "POST", body: { status: next } });
       toast(next === "published" ? "文章已发布" : next === "trash" ? "已移入回收站" : "已转为草稿");
       await load();
     } catch (cause) {

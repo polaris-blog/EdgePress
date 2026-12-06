@@ -35,6 +35,8 @@ interface SiteBundle {
   totals: { posts: number; categories: number; views: number };
   categories: Category[];
   tags: Tag[];
+  /** Sanitised menu, valid for the same 30s as the rest of the bundle. */
+  menu: { label: string; url: string }[];
 }
 
 /**
@@ -51,7 +53,9 @@ function siteBundle(env: Env): Promise<SiteBundle> {
       listCategories(env).catch(() => [] as Category[]),
       listTags(env).catch(() => [] as Tag[]),
     ]);
-    return { settings, theme, totals, categories, tags };
+    // The menu only changes with settings, so validate it once per bundle
+    // instead of re-running URL checks on every page render.
+    return { settings, theme, totals, categories, tags, menu: sanitizeMenu(settings.menu_json) };
   });
 }
 
@@ -118,7 +122,7 @@ interface BaseOptions {
 
 async function baseContext(c: Ctx, options: BaseOptions) {
   const env = c.env;
-  const { settings, theme, totals, categories, tags } = await siteBundle(env);
+  const { settings, theme, totals, categories, tags, menu: bundleMenu } = await siteBundle(env);
   const siteUrl = (settings.site_url || options.origin).replace(/\/$/, "");
   const canonicalPath = options.canonicalPath ?? options.path;
   const canonical = /^https?:\/\//i.test(canonicalPath) ? canonicalPath : absoluteUrl(siteUrl, canonicalPath);
@@ -130,9 +134,10 @@ async function baseContext(c: Ctx, options: BaseOptions) {
     : settings.site_title;
   const description = options.description || settings.seo_default_description || settings.site_description;
   const ogImage = options.ogImage || settings.og_image;
-  // Sanitised again on render: rows written before validation existed (or
-  // restored from a backup) must never reach an href unchecked.
-  const menu = sanitizeMenu(settings.menu_json).map((item) => ({
+  // `bundleMenu` is already sanitised (rows written before validation existed,
+  // or restored from a backup, never reach an href unchecked); only the active
+  // flag depends on the current path.
+  const menu = bundleMenu.map((item) => ({
     label: item.label,
     url: item.url,
     active: item.url === "/" ? options.path === "/" : options.path === item.url || options.path.startsWith(`${item.url}/`),
@@ -389,7 +394,13 @@ export async function renderHome(c: Ctx, page = 1): Promise<Response> {
     const perPage = settings.posts_per_page;
     const [latest, featuredResult] = await Promise.all([
       listPublished(env, { page, perPage }),
-      page === 1 ? listPublished(env, { page: 1, perPage: 3, featured: true }) : Promise.resolve(null),
+      page === 1
+        ? // Same three featured posts for every visitor until content changes:
+          // memoising per content version removes a query pair per uncached hit.
+          memo(`home:featured:${settings.content_version}`, 60, () =>
+            listPublished(env, { page: 1, perPage: 3, featured: true }),
+          )
+        : Promise.resolve(null),
     ]);
     if (page > latest.totalPages && page > 1) return renderNotFound(c);
     const base = await baseContext(c, {

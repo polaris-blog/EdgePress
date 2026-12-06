@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import type { Paginated, PostStatus, PostSummary } from "../../shared/types";
-import { all, count, first, placeholders, run } from "../lib/db";
+import { all, count, countWithRows, first, placeholders, prepare, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike, slugify, uniqueSlug } from "../lib/text";
 import { normalizePage, pageOffset } from "../lib/pagination";
@@ -89,13 +89,17 @@ export async function listPostsAdmin(env: Env, query: PostQuery): Promise<Pagina
     params.push(query.authorId);
   }
   const whereSql = where.join(" AND ");
-  const total = await count(env.DB, `SELECT COUNT(*) AS n FROM posts p WHERE ${whereSql}`, ...params);
-  const rows = await all<PostSummary>(
+  // One round-trip for count + rows instead of two sequential calls.
+  const { total, rows } = await countWithRows<PostSummary>(
     env.DB,
-    `${LIST_SELECT} WHERE ${whereSql} ORDER BY p.updated_at DESC LIMIT ? OFFSET ?`,
-    ...params,
-    perPage,
-    pageOffset(page, perPage),
+    prepare(env.DB, `SELECT COUNT(*) AS n FROM posts p WHERE ${whereSql}`, ...params),
+    prepare(
+      env.DB,
+      `${LIST_SELECT} WHERE ${whereSql} ORDER BY p.updated_at DESC LIMIT ? OFFSET ?`,
+      ...params,
+      perPage,
+      pageOffset(page, perPage),
+    ),
   );
   return {
     items: await attachTags(env, rows),
@@ -133,17 +137,20 @@ export async function listPublished(
     params.push(options.tagSlug);
   }
   const whereSql = where.join(" AND ");
-  const total = await count(
+  const { total, rows } = await countWithRows<PostSummary>(
     env.DB,
-    `SELECT COUNT(DISTINCT p.id) AS n FROM posts p LEFT JOIN categories c ON c.id = p.category_id ${join} WHERE ${whereSql}`,
-    ...params,
-  );
-  const rows = await all<PostSummary>(
-    env.DB,
-    `${LIST_SELECT} ${join} WHERE ${whereSql} GROUP BY p.id ORDER BY p.featured DESC, p.published_at DESC LIMIT ? OFFSET ?`,
-    ...params,
-    perPage,
-    pageOffset(page, perPage),
+    prepare(
+      env.DB,
+      `SELECT COUNT(DISTINCT p.id) AS n FROM posts p LEFT JOIN categories c ON c.id = p.category_id ${join} WHERE ${whereSql}`,
+      ...params,
+    ),
+    prepare(
+      env.DB,
+      `${LIST_SELECT} ${join} WHERE ${whereSql} GROUP BY p.id ORDER BY p.featured DESC, p.published_at DESC LIMIT ? OFFSET ?`,
+      ...params,
+      perPage,
+      pageOffset(page, perPage),
+    ),
   );
   return {
     items: await attachTags(env, rows),
@@ -358,7 +365,13 @@ export async function updatePost(
 ): Promise<void> {
   const timestamp = nowIso();
   const rendered = renderMarkdown(input.content_md);
-  const existing = await first<PostRecord>(env.DB, "SELECT * FROM posts WHERE id = ?", id);
+  // Only the columns the update path reads: `SELECT *` pulled the full
+  // content_html of a potentially 400KB article for nothing.
+  const existing = await first<{ content_md: string; published_at: string | null }>(
+    env.DB,
+    "SELECT content_md, published_at FROM posts WHERE id = ?",
+    id,
+  );
   if (!existing) throw new Error("内容不存在");
   const publishedAt =
     input.status === "published" ? input.published_at || existing.published_at || timestamp : input.published_at;
@@ -559,23 +572,28 @@ export async function searchPublished(env: Env, query: string, pageParam = 1, pe
       .map((word) => `"${word.replace(/"/g, "")}"`)
       .join(" OR ");
     try {
-      total = await count(
+      const result = await countWithRows<PostSummary>(
         env.DB,
-        `SELECT COUNT(*) AS n FROM posts_fts JOIN posts p ON p.id = posts_fts.rowid
-         WHERE posts_fts MATCH ? AND p.type = 'post' AND ${PUBLIC_CONDITION}`,
-        match,
-        now,
+        prepare(
+          env.DB,
+          `SELECT COUNT(*) AS n FROM posts_fts JOIN posts p ON p.id = posts_fts.rowid
+           WHERE posts_fts MATCH ? AND p.type = 'post' AND ${PUBLIC_CONDITION}`,
+          match,
+          now,
+        ),
+        prepare(
+          env.DB,
+          `${LIST_SELECT} JOIN posts_fts ON posts_fts.rowid = p.id
+           WHERE posts_fts MATCH ? AND p.type = 'post' AND ${PUBLIC_CONDITION}
+           ORDER BY bm25(posts_fts) LIMIT ? OFFSET ?`,
+          match,
+          now,
+          perPage,
+          offset,
+        ),
       );
-      rows = await all<PostSummary>(
-        env.DB,
-        `${LIST_SELECT} JOIN posts_fts ON posts_fts.rowid = p.id
-         WHERE posts_fts MATCH ? AND p.type = 'post' AND ${PUBLIC_CONDITION}
-         ORDER BY bm25(posts_fts) LIMIT ? OFFSET ?`,
-        match,
-        now,
-        perPage,
-        offset,
-      );
+      total = result.total;
+      rows = result.rows;
     } catch (error) {
       console.error("FTS search failed:", error);
       rows = [];
@@ -586,27 +604,32 @@ export async function searchPublished(env: Env, query: string, pageParam = 1, pe
   // otherwise page 1 reports N results and page 2 reports a different number.
   if (total === 0) {
     const like = `%${escapeLike(q)}%`;
-    total = await count(
+    const result = await countWithRows<PostSummary>(
       env.DB,
-      `SELECT COUNT(*) AS n FROM posts p WHERE p.type = 'post' AND ${PUBLIC_CONDITION}
-       AND (p.title LIKE ? ESCAPE '\\' OR p.content_md LIKE ? ESCAPE '\\' OR p.excerpt LIKE ? ESCAPE '\\')`,
-      now,
-      like,
-      like,
-      like,
+      prepare(
+        env.DB,
+        `SELECT COUNT(*) AS n FROM posts p WHERE p.type = 'post' AND ${PUBLIC_CONDITION}
+         AND (p.title LIKE ? ESCAPE '\\' OR p.content_md LIKE ? ESCAPE '\\' OR p.excerpt LIKE ? ESCAPE '\\')`,
+        now,
+        like,
+        like,
+        like,
+      ),
+      prepare(
+        env.DB,
+        `${LIST_SELECT} WHERE p.type = 'post' AND ${PUBLIC_CONDITION}
+         AND (p.title LIKE ? ESCAPE '\\' OR p.content_md LIKE ? ESCAPE '\\' OR p.excerpt LIKE ? ESCAPE '\\')
+         ORDER BY p.published_at DESC LIMIT ? OFFSET ?`,
+        now,
+        like,
+        like,
+        like,
+        perPage,
+        offset,
+      ),
     );
-    rows = await all<PostSummary>(
-      env.DB,
-      `${LIST_SELECT} WHERE p.type = 'post' AND ${PUBLIC_CONDITION}
-       AND (p.title LIKE ? ESCAPE '\\' OR p.content_md LIKE ? ESCAPE '\\' OR p.excerpt LIKE ? ESCAPE '\\')
-       ORDER BY p.published_at DESC LIMIT ? OFFSET ?`,
-      now,
-      like,
-      like,
-      like,
-      perPage,
-      offset,
-    );
+    total = result.total;
+    rows = result.rows;
   }
   const items = (await attachTags(env, rows)).map((row) => ({
     ...row,

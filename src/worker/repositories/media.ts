@@ -1,6 +1,6 @@
 import type { Env } from "../types";
 import type { Paginated } from "../../shared/types";
-import { all, count, first, run } from "../lib/db";
+import { all, count, countWithRows, first, prepare, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike } from "../lib/text";
 import { normalizePage, pageOffset } from "../lib/pagination";
@@ -39,13 +39,16 @@ export async function listMedia(
     params.push(`${options.mime}/%`);
   }
   const whereSql = where.join(" AND ");
-  const total = await count(env.DB, `SELECT COUNT(*) AS n FROM media WHERE ${whereSql}`, ...params);
-  const rows = await all<MediaRecord>(
+  const { total, rows } = await countWithRows<MediaRecord>(
     env.DB,
-    `SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
-    ...params,
-    perPage,
-    pageOffset(page, perPage),
+    prepare(env.DB, `SELECT COUNT(*) AS n FROM media WHERE ${whereSql}`, ...params),
+    prepare(
+      env.DB,
+      `SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+      ...params,
+      perPage,
+      pageOffset(page, perPage),
+    ),
   );
   return {
     items: rows.map((row) => ({

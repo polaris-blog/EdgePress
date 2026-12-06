@@ -311,10 +311,14 @@ export async function restoreBackup(
 
   const postStatements: Prepared[] = posts.map((post) => {
     const contentMd = text(post.content_md);
-    const rendered = renderMarkdown(contentMd);
-    const contentHtml = text(post.content_html) || rendered.html;
-    const excerpt = text(post.excerpt) || rendered.excerpt;
-    const readingTime = integer(post.reading_time, rendered.readingTime);
+    // Render lazily: backups already contain content_html/excerpt/reading_time,
+    // so re-rendering every article (parse + sanitize + highlight) was pure
+    // waste on export and only needed for hand-edited payloads.
+    let rendered: ReturnType<typeof renderMarkdown> | null = null;
+    const ensureRendered = () => (rendered ??= renderMarkdown(contentMd));
+    const contentHtml = text(post.content_html) || ensureRendered().html;
+    const excerpt = text(post.excerpt) || ensureRendered().excerpt;
+    const readingTime = integer(post.reading_time, ensureRendered().readingTime);
     const categoryId = categoryIdMap.get(integer(post.category_id, -1)) ?? null;
     // The backup carries no users, so new rows are attributed to the operator
     // performing the restore. Existing rows keep their author (see the upsert).
@@ -493,9 +497,12 @@ export function buildSqlBackup(payload: BackupPayload): string {
     );
   }
   for (const post of array(payload.posts)) {
-    const rendered = renderMarkdown(text(post.content_md));
+    // Same lazy rendering as the restore path: the snapshot usually already
+    // carries HTML/excerpt/reading time for every article.
+    let rendered: { html: string; excerpt: string; readingTime: number } | null = null;
+    const ensureRendered = () => (rendered ??= renderMarkdown(text(post.content_md)));
     lines.push(
-      `INSERT OR REPLACE INTO posts (id, type, title, slug, content_md, content_html, excerpt, cover_image, status, author_id, category_id, template, featured, allow_comments, views, reading_time, published_at, created_at, updated_at, seo_title, seo_description, seo_keywords, canonical_url, og_image) VALUES (${integer(post.id)}, ${sqlValue(text(post.type))}, ${sqlValue(text(post.title))}, ${sqlValue(text(post.slug))}, ${sqlValue(text(post.content_md))}, ${sqlValue(text(post.content_html) || rendered.html)}, ${sqlValue(text(post.excerpt) || rendered.excerpt)}, ${sqlValue(text(post.cover_image))}, ${sqlValue(text(post.status))}, NULL, ${post.category_id == null ? "NULL" : integer(post.category_id)}, ${sqlValue(text(post.template, "post"))}, ${flag(post.featured) ? 1 : 0}, ${flag(post.allow_comments, true) ? 1 : 0}, ${integer(post.views)}, ${integer(post.reading_time, rendered.readingTime)}, ${post.published_at ? sqlValue(iso(post.published_at, now)) : "NULL"}, ${sqlValue(iso(post.created_at, now))}, ${sqlValue(iso(post.updated_at, now))}, ${sqlValue(text(post.seo_title))}, ${sqlValue(text(post.seo_description))}, ${sqlValue(text(post.seo_keywords))}, ${sqlValue(text(post.canonical_url))}, ${sqlValue(text(post.og_image))});`,
+      `INSERT OR REPLACE INTO posts (id, type, title, slug, content_md, content_html, excerpt, cover_image, status, author_id, category_id, template, featured, allow_comments, views, reading_time, published_at, created_at, updated_at, seo_title, seo_description, seo_keywords, canonical_url, og_image) VALUES (${integer(post.id)}, ${sqlValue(text(post.type))}, ${sqlValue(text(post.title))}, ${sqlValue(text(post.slug))}, ${sqlValue(text(post.content_md))}, ${sqlValue(text(post.content_html) || ensureRendered().html)}, ${sqlValue(text(post.excerpt) || ensureRendered().excerpt)}, ${sqlValue(text(post.cover_image))}, ${sqlValue(text(post.status))}, NULL, ${post.category_id == null ? "NULL" : integer(post.category_id)}, ${sqlValue(text(post.template, "post"))}, ${flag(post.featured) ? 1 : 0}, ${flag(post.allow_comments, true) ? 1 : 0}, ${integer(post.views)}, ${integer(post.reading_time, ensureRendered().readingTime)}, ${post.published_at ? sqlValue(iso(post.published_at, now)) : "NULL"}, ${sqlValue(iso(post.created_at, now))}, ${sqlValue(iso(post.updated_at, now))}, ${sqlValue(text(post.seo_title))}, ${sqlValue(text(post.seo_description))}, ${sqlValue(text(post.seo_keywords))}, ${sqlValue(text(post.canonical_url))}, ${sqlValue(text(post.og_image))});`,
     );
     for (const name of strings(post.tags)) {
       lines.push(

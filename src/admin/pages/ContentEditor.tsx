@@ -238,9 +238,23 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
       try {
         const body = payload(statusOverride);
         if (id) {
-          // Silent saves are autosaves: no revision row and no follow-up GET.
-          await api(`/admin/posts/${id}${silent ? "?autosave=1" : ""}`, { method: "PUT", body });
-          setPost((current) => (current ? { ...current, status: body.status as Post["status"], slug: body.slug } : current));
+          // The response carries the final slug/status/url, so no second GET of
+          // the whole article is needed after a save.
+          const saved = await api<{ slug: string; status: string; updated_at: string; url?: string }>(
+            `/admin/posts/${id}${silent ? "?autosave=1" : ""}`,
+            { method: "PUT", body },
+          );
+          setPost((current) =>
+            current
+              ? {
+                  ...current,
+                  slug: saved.slug,
+                  status: saved.status as Post["status"],
+                  updated_at: saved.updated_at,
+                  url: saved.url ?? current.url,
+                }
+              : current,
+          );
         } else {
           const created = await api<{ id: number; slug: string }>("/admin/posts", { body });
           toast("内容已创建");
@@ -255,10 +269,6 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
         }
         setSavedAt(new Date().toISOString());
         if (!silent) toast(statusOverride === "published" ? "已发布" : "已保存");
-        if (id && !silent) {
-          const updated = await api<Post>(`/admin/posts/${id}`).catch(() => null);
-          if (updated) setPost(updated);
-        }
       } catch (cause) {
         toast(cause instanceof ApiError ? cause.message : "保存失败", "error");
       } finally {

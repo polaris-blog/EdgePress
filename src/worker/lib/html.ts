@@ -21,7 +21,7 @@ import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 import sanitizeHtml from "sanitize-html";
-import { readingTime, excerptFromMarkdown, slugify, stripHtml } from "./text";
+import { readingTimeFromText, excerptFromMarkdown, slugify, stripHtml } from "./text";
 
 /**
  * `highlight.js/lib/common` ships 37 grammars (~160KB minified) in every cold
@@ -69,7 +69,11 @@ for (const [language, aliases] of Object.entries(ALIASES)) {
   hljs.registerAliases(aliases, { languageName: language });
 }
 
+const NEEDS_ESCAPE = /[&<>"]/;
+
 function escapeHtml(value: string): string {
+  // RSS/Sitemap canonicalise thousands of URLs per build: most need no escape.
+  if (!NEEDS_ESCAPE.test(value)) return value;
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -191,12 +195,15 @@ export function extractToc(html: string): TocItem[] {
 export function renderMarkdown(markdown: string): RenderedMarkdown {
   const raw = marked.parse(markdown ?? "") as string;
   const html = sanitizeHtml(raw, SANITIZE_OPTIONS);
+  // One text extraction feeds both the stored plain text and the reading time
+  // estimate (the old code stripped the document twice, once per consumer).
+  const text = stripHtml(html);
   return {
     html,
     excerpt: excerptFromMarkdown(markdown),
-    readingTime: readingTime(markdown),
+    readingTime: readingTimeFromText(text),
     toc: extractToc(html),
-    text: stripHtml(html),
+    text,
   };
 }
 

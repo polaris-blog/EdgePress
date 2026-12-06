@@ -4,6 +4,23 @@ import type { AppBindings } from "../types";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+/** Built once: the policy is static, so every HTML response reuses one string. */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "img-src 'self' data: https:",
+  "media-src 'self' https:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline'",
+  "script-src-attr 'none'",
+  "object-src 'none'",
+  "font-src 'self' data:",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.bilibili.com https://player.vimeo.com",
+  "connect-src 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 export function securityHeaders(): MiddlewareHandler<AppBindings> {
   return async (c, next) => {
     await next();
@@ -18,24 +35,7 @@ export function securityHeaders(): MiddlewareHandler<AppBindings> {
     }
     const contentType = headers.get("content-type") ?? "";
     if (contentType.includes("text/html")) {
-      headers.set(
-        "content-security-policy",
-        [
-          "default-src 'self'",
-          "img-src 'self' data: https:",
-          "media-src 'self' https:",
-          "style-src 'self' 'unsafe-inline'",
-          "script-src 'self' 'unsafe-inline'",
-          "script-src-attr 'none'",
-          "object-src 'none'",
-          "font-src 'self' data:",
-          "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://player.bilibili.com https://player.vimeo.com",
-          "connect-src 'self'",
-          "base-uri 'self'",
-          "form-action 'self'",
-          "frame-ancestors 'self'",
-        ].join("; "),
-      );
+      headers.set("content-security-policy", CONTENT_SECURITY_POLICY);
       headers.set("cross-origin-opener-policy", "same-origin");
       headers.set("cross-origin-resource-policy", "same-origin");
     }
