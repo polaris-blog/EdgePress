@@ -58,6 +58,11 @@ export default function MediaPage() {
     void load();
   }, [load]);
 
+  // A narrower search can leave the reader on a page that no longer exists.
+  useEffect(() => {
+    setPage(1);
+  }, [query]);
+
   async function upload(file: File | null) {
     if (!file) return;
     setUploading(true);

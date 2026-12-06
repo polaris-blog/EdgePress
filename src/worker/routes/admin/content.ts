@@ -344,9 +344,10 @@ content.get("/tags", async (c) => ok(c, await listTags(c.env, false)));
 const categorySchema = z.object({
   name: z.string().min(1).max(60),
   slug: z.string().max(80).optional(),
-  description: z.string().max(300).optional().default(""),
+  description: z.string().max(300).optional(),
   parent_id: z.number().int().positive().nullable().optional(),
-  sort_order: z.number().int().min(0).max(9999).optional().default(0),
+  // No default: an omitted field must keep the stored value on update.
+  sort_order: z.number().int().min(0).max(9999).optional(),
 });
 
 content.post("/categories", async (c) => {
@@ -377,7 +378,8 @@ content.delete("/categories/:id", async (c) => {
 const tagSchema = z.object({
   name: z.string().min(1).max(40),
   slug: z.string().max(60).optional(),
-  description: z.string().max(300).optional().default(""),
+  // No default: an omitted description must not wipe the stored one.
+  description: z.string().max(300).optional(),
 });
 
 content.post("/tags", async (c) => {

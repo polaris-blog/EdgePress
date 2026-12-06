@@ -5,6 +5,7 @@ import { canEditOwnContent, canManageAllContent, currentUser } from "../../middl
 import { createMedia, deleteMedia, listMedia, getMediaStats } from "../../repositories/media";
 import { addAuditLog } from "../../repositories/stats";
 import { slugify } from "../../lib/text";
+import { matchesDeclaredMime } from "../../lib/sniff";
 
 const media = new Hono<AppBindings>();
 
@@ -67,8 +68,13 @@ media.post("/upload", async (c) => {
   const base = slugify(originalName.replace(/\.[^.]+$/, "")) || "file";
   const key = `${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}-${base}${extension ? `.${extension}` : ""}`;
   const alt = typeof body.alt === "string" ? body.alt.slice(0, 200) : "";
+  const buffer = await file.arrayBuffer();
+  // `file.type` comes from the client: verify the bytes before storing.
+  if (!matchesDeclaredMime(new Uint8Array(buffer), mime)) {
+    return fail(c, `文件内容与声明的类型（${mime}）不一致，请上传真实的图片或 PDF。`, 415);
+  }
   try {
-    await c.env.STORAGE.put(key, await file.arrayBuffer(), {
+    await c.env.STORAGE.put(key, buffer, {
       httpMetadata: { contentType: mime, cacheControl: "public, max-age=31536000, immutable" },
     });
     const id = await createMedia(c.env, {

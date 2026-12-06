@@ -3,6 +3,7 @@ import type { Paginated } from "../../shared/types";
 import { all, count, first, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike } from "../lib/text";
+import { normalizePage, pageOffset } from "../lib/pagination";
 
 export interface CommentRecord {
   id: number;
@@ -26,8 +27,8 @@ export async function listComments(
   env: Env,
   options: { status?: string; q?: string; page?: number; perPage?: number; postId?: number },
 ): Promise<Paginated<CommentRecord>> {
-  const page = Math.max(1, options.page ?? 1);
-  const perPage = Math.min(100, Math.max(1, options.perPage ?? 20));
+  const page = normalizePage(options.page);
+  const perPage = Math.min(100, Math.max(1, Math.trunc(options.perPage ?? 20)));
   const where: string[] = ["1 = 1"];
   const params: unknown[] = [];
   if (options.status && options.status !== "all") {
@@ -58,7 +59,7 @@ export async function listComments(
      WHERE ${whereSql} ORDER BY c.created_at DESC LIMIT ? OFFSET ?`,
     ...params,
     perPage,
-    (page - 1) * perPage,
+    pageOffset(page, perPage),
   );
   return { items: rows, page, perPage, total, totalPages: Math.max(1, Math.ceil(total / perPage)) };
 }
@@ -111,6 +112,14 @@ export async function deleteComment(env: Env, id: number) {
   await run(env.DB, "DELETE FROM comments WHERE id = ?", id);
 }
 
+/**
+ * Public comment tree, flattened to the two levels every built-in theme renders.
+ *
+ * A reply to a reply used to disappear entirely, and so did every reply whose
+ * parent was later marked as spam or deleted. Both are now attached to the
+ * nearest visible ancestor (or promoted to top level when the parent is gone),
+ * so an approved comment is always rendered exactly once.
+ */
 export async function getApprovedCommentTree(env: Env, postId: number): Promise<CommentRecord[]> {
   const rows = await all<CommentRecord>(
     env.DB,
@@ -118,30 +127,46 @@ export async function getApprovedCommentTree(env: Env, postId: number): Promise<
      FROM comments WHERE post_id = ? AND status = 'approved' ORDER BY created_at ASC`,
     postId,
   );
-  const byParent = new Map<number | null, CommentRecord[]>();
+  const byId = new Map<number, CommentRecord>();
   for (const row of rows) {
-    const key = row.parent_id ?? null;
-    const list = byParent.get(key) ?? [];
-    // Only public fields reach the template: never expose author_email, ip or
-    // user_agent to themes/plugins rendering the page.
-    list.push({
+    byId.set(row.id, {
       ...row,
+      // Only public fields reach the template: never expose author_email, ip or
+      // user_agent to themes/plugins rendering the page.
       author_email: "",
       author_url: "",
       ip: "",
       user_agent: "",
       replies: [],
     });
-    byParent.set(key, list);
   }
-  const build = (parentId: number | null, depth: number): CommentRecord[] => {
-    if (depth > 2) return [];
-    return (byParent.get(parentId) ?? []).map((comment) => ({
-      ...comment,
-      replies: build(comment.id, depth + 1),
-    }));
-  };
-  return build(null, 1);
+  const roots: CommentRecord[] = [];
+  const children = new Map<number, CommentRecord[]>();
+  for (const comment of byId.values()) {
+    const parentId = comment.parent_id;
+    // Walk up to the visible root: either a parentless comment or one whose
+    // parent is no longer part of the approved set.
+    let rootId: number | null = null;
+    let cursor = parentId;
+    const seen = new Set<number>([comment.id]);
+    while (cursor !== null && cursor !== undefined && byId.has(cursor) && !seen.has(cursor)) {
+      seen.add(cursor);
+      const parent = byId.get(cursor)!;
+      if (parent.parent_id === null || parent.parent_id === undefined || !byId.has(parent.parent_id)) {
+        rootId = parent.id;
+        break;
+      }
+      cursor = parent.parent_id;
+    }
+    if (rootId === null) {
+      roots.push(comment);
+      continue;
+    }
+    const list = children.get(rootId) ?? [];
+    list.push(comment);
+    children.set(rootId, list);
+  }
+  return roots.map((root) => ({ ...root, replies: children.get(root.id) ?? [] }));
 }
 
 export async function getCommentStats(env: Env) {

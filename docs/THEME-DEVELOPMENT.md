@@ -131,6 +131,8 @@ node scripts/pack-theme.mjs themes/my-theme dist/my-theme.zip
 | 变量 | 内容 |
 |---|---|
 | `site` | 标题、描述、URL、语言、菜单、页脚、文章/分类/访问总数、年份 |
+| `site.favicon` | 后台「站点图标」配置的绝对 URL；为空时回退 `/favicon.svg` |
+| `site.hero_images` | 后台「首页横幅图片」数组（已转为绝对 URL）。1 张按静态横幅渲染，2 张以上可交给 `public/static/site.js` 的 `data-hero-carousel` 轮播 |
 | `meta` | title、description、keywords、canonical、ogImage、robots、jsonLd（已转义的 `<script>` 字符串） |
 | `theme` | id、name、version、settings/config、CSS 变量、styleUrl |
 | `request` | path、origin、query |

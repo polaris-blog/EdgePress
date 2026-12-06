@@ -146,7 +146,10 @@ export async function listPlugins(env: Env) {
 
 export async function getPluginById(env: Env, id: string) {
   const row = await first<PluginRow>(env.DB, "SELECT * FROM plugins WHERE id = ?", id);
-  if (!row) return null;
+  return row ? toPluginDetail(row) : null;
+}
+
+function toPluginDetail(row: PluginRow) {
   return {
     id: row.id,
     name: row.name,
@@ -162,6 +165,15 @@ export async function getPluginById(env: Env, id: string) {
     manifest: parseManifest(row.manifest_json),
     source: row.source_code ?? "",
   };
+}
+
+/**
+ * Every plugin with its source in one query. The backup export used to call
+ * getPluginById() per plugin, which is an N+1 round-trip for no reason.
+ */
+export async function listPluginDetails(env: Env) {
+  const rows = await all<PluginRow>(env.DB, "SELECT * FROM plugins ORDER BY name ASC");
+  return rows.map(toPluginDetail);
 }
 
 export async function listEnabledPlugins(env: Env): Promise<QuickJSPlugin[]> {

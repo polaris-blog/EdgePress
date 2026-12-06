@@ -18,6 +18,7 @@ import {
   Images,
   Lightning,
   PaintBrush,
+  Plus,
   ShieldCheck,
   Trash,
   UploadSimple,
@@ -52,6 +53,12 @@ interface BackupReport {
   };
 }
 
+interface SqlReport {
+  statements: number;
+  tables: Record<string, number>;
+  warnings: string[];
+}
+
 const TABS = [
   { value: "general", label: "基础" },
   { value: "reading", label: "阅读与链接" },
@@ -82,6 +89,8 @@ export default function SettingsPage() {
   const [error, setError] = useState("");
   const [backupPayload, setBackupPayload] = useState<unknown>(null);
   const [backupReport, setBackupReport] = useState<BackupReport | null>(null);
+  const [sqlPayload, setSqlPayload] = useState<string | null>(null);
+  const [sqlReport, setSqlReport] = useState<SqlReport | null>(null);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -208,10 +217,33 @@ export default function SettingsPage() {
     if (file.size > 12 * 1024 * 1024) {
       toast("备份文件超过 12MB 限制", "error");
       setBackupReport(null);
+      setSqlReport(null);
+      return;
+    }
+    setBackupPayload(null);
+    setBackupReport(null);
+    setSqlPayload(null);
+    setSqlReport(null);
+    const text = await file.text();
+    const head = text.replace(/^\uFEFF/, "").trimStart();
+    // The SQL export is plain text, so the picker accepts both formats and the
+    // content decides which validator runs.
+    if (!head.startsWith("{") && head.startsWith("-- EdgePress SQL backup")) {
+      try {
+        const report = await api<SqlReport>("/admin/settings/restore/sql/validate", {
+          method: "POST",
+          raw: text,
+        });
+        setSqlPayload(text);
+        setSqlReport(report);
+        toast(`SQL 备份可导入：${report.statements} 条语句`, "success");
+      } catch (cause) {
+        toast(cause instanceof ApiError ? cause.message : "SQL 备份校验失败", "error");
+      }
       return;
     }
     try {
-      const payload = JSON.parse(await file.text()) as unknown;
+      const payload = JSON.parse(head) as unknown;
       const report = await api<BackupReport>("/admin/settings/restore/validate", {
         method: "POST",
         body: payload,
@@ -220,9 +252,27 @@ export default function SettingsPage() {
       setBackupReport(report);
       toast(report.ok ? "完整性校验通过" : report.errors[0] ?? "备份校验未通过", report.ok ? "success" : "error");
     } catch (cause) {
-      setBackupPayload(null);
-      setBackupReport(null);
       toast(cause instanceof ApiError ? cause.message : "无法解析备份文件", "error");
+    }
+  }
+
+  async function restoreSql() {
+    if (!sqlPayload) return;
+    setRestoring(true);
+    try {
+      const result = await api<{ applied: number }>("/admin/settings/restore/sql", {
+        method: "POST",
+        raw: sqlPayload,
+      });
+      toast(`SQL 恢复完成，共应用 ${result.applied} 条语句`);
+      setSqlPayload(null);
+      setSqlReport(null);
+      setRestoreOpen(false);
+      await load();
+    } catch (cause) {
+      toast(cause instanceof ApiError ? cause.message : "SQL 恢复失败", "error");
+    } finally {
+      setRestoring(false);
     }
   }
 
@@ -348,6 +398,7 @@ export default function SettingsPage() {
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-kumo-subtle">
                 导出 JSON 或 SQL 备份，包含设置、文章、页面、分类、标签、评论、主题与插件元数据。不包含用户密码、Session、Secrets 与 R2 媒体文件。
+                JSON 恢复会校验 SHA-256；SQL 只接受这里导出的文件，导入前会校验语句白名单。
               </p>
               <div className="mt-3 flex flex-col gap-2 text-[11px] text-kumo-subtle">
                 <span className="flex items-center gap-1.5">
@@ -380,7 +431,7 @@ export default function SettingsPage() {
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="application/json,.json"
+                  accept="application/json,.json,.sql,text/plain"
                   className="hidden"
                   onChange={selectBackup}
                 />
@@ -409,6 +460,29 @@ export default function SettingsPage() {
                   )}
                 </div>
               )}
+              {sqlReport && (
+                <div className="mt-4 rounded-lg border border-kumo-line bg-kumo-tint p-3 text-[11px] leading-relaxed">
+                  <div className="flex items-center gap-1.5 font-medium text-kumo-success">
+                    <ShieldCheck size={13} />
+                    SQL 备份可导入：{sqlReport.statements} 条语句
+                  </div>
+                  <p className="mt-1 flex flex-wrap gap-1 text-kumo-subtle">
+                    {Object.entries(sqlReport.tables).map(([table, count]) => (
+                      <span key={table} className="ep-mono rounded bg-kumo-recessed px-1.5 py-0.5">
+                        {table} × {count}
+                      </span>
+                    ))}
+                  </p>
+                  {sqlReport.warnings.map((message) => (
+                    <p key={message} className="mt-1 text-kumo-subtle">
+                      提示：{message}
+                    </p>
+                  ))}
+                  <Button className="mt-3" variant="primary" onClick={() => setRestoreOpen(true)}>
+                    开始导入 SQL
+                  </Button>
+                </div>
+              )}
             </LayerCard>
           </div>
 
@@ -430,18 +504,175 @@ export default function SettingsPage() {
       <ConfirmDialog
         open={restoreOpen}
         onOpenChange={setRestoreOpen}
-        title="恢复备份"
-        confirmLabel="开始恢复"
+        title={sqlReport ? "导入 SQL 备份" : "恢复备份"}
+        confirmLabel={sqlReport ? "开始导入" : "开始恢复"}
         loading={restoring}
         description={
-          <span>
-            将按备份中的 {backupReport?.counts.posts ?? 0} 篇文章、{backupReport?.counts.pages ?? 0} 个页面与
-            {backupReport?.counts.comments ?? 0} 条评论覆盖或新增同 slug 内容。不会恢复用户密码、Session、R2 媒体、
-            主题包与插件包。操作前请先确认已下载最新备份。
-          </span>
+          sqlReport ? (
+            <span>
+              将以 {sqlReport.statements} 条幂等语句写入设置、文章、分类、标签、评论与插件配置。不会恢复用户密码、
+              Session 与 R2 媒体；中途失败可修正后重新导入。操作前请先下载最新备份。
+            </span>
+          ) : (
+            <span>
+              将按备份中的 {backupReport?.counts.posts ?? 0} 篇文章、{backupReport?.counts.pages ?? 0} 个页面与
+              {backupReport?.counts.comments ?? 0} 条评论覆盖或新增同 slug 内容。不会恢复用户密码、Session、R2 媒体、
+              主题包与插件包。操作前请先确认已下载最新备份。
+            </span>
+          )
         }
-        onConfirm={restoreBackup}
+        onConfirm={sqlReport ? restoreSql : restoreBackup}
       />
+    </div>
+  );
+}
+
+const MAX_HERO_IMAGES = 5;
+
+async function uploadImage(file: File): Promise<string> {
+  const form = new FormData();
+  form.set("file", file);
+  form.set("alt", file.name);
+  const result = await api<{ url: string }>("/admin/media/upload", { method: "POST", form });
+  return result.url;
+}
+
+/** Upload button shared by the icon/banner fields; errors surface as toasts. */
+function UploadButton({ label, onUploaded }: { label: string; onUploaded: (url: string) => void }) {
+  const toast = useToast();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="secondary" loading={busy} onClick={() => inputRef.current?.click()}>
+        {label}
+      </Button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        className="hidden"
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          setBusy(true);
+          try {
+            onUploaded(await uploadImage(file));
+          } catch (cause) {
+            toast(cause instanceof ApiError ? cause.message : "上传失败", "error");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </>
+  );
+}
+
+function ImageSettingField({
+  meta,
+  value,
+  onValue,
+}: {
+  meta: SettingMeta;
+  value: unknown;
+  onValue: (value: unknown) => void;
+}) {
+  const url = String(value ?? "");
+  return (
+    <div className="rounded-lg border border-kumo-line px-4 py-3 lg:col-span-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-kumo-default">{meta.label}</p>
+          {meta.hint && <p className="mt-0.5 text-[11px] leading-relaxed text-kumo-subtle">{meta.hint}</p>}
+        </div>
+        <UploadButton label="上传图片" onUploaded={onValue} />
+      </div>
+      <div className="mt-3 flex items-center gap-3">
+        <span className="grid h-12 w-12 flex-none place-items-center overflow-hidden rounded-lg border border-kumo-line bg-kumo-tint">
+          {url ? (
+            <img src={url} alt="" className="h-full w-full object-contain" />
+          ) : (
+            <Images size={18} className="text-kumo-subtle" />
+          )}
+        </span>
+        <Input
+          aria-label={meta.label}
+          value={url}
+          placeholder="/media/… 或 https://…"
+          onChange={(event) => onValue(event.target.value)}
+          className="min-w-0 flex-1"
+        />
+      </div>
+    </div>
+  );
+}
+
+function ImageListSettingField({
+  meta,
+  value,
+  onValue,
+}: {
+  meta: SettingMeta;
+  value: unknown;
+  onValue: (value: unknown) => void;
+}) {
+  const list = (Array.isArray(value) ? value : []).map((item) => String(item ?? ""));
+  const update = (next: string[]) => onValue(next.slice(0, MAX_HERO_IMAGES));
+  return (
+    <div className="rounded-lg border border-kumo-line px-4 py-3 lg:col-span-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-kumo-default">{meta.label}</p>
+          {meta.hint && <p className="mt-0.5 text-[11px] leading-relaxed text-kumo-subtle">{meta.hint}</p>}
+        </div>
+        <Badge variant="neutral">
+          {list.filter(Boolean).length} / {MAX_HERO_IMAGES}
+        </Badge>
+      </div>
+      <div className="mt-3 flex flex-col gap-2">
+        {list.map((url, index) => (
+          <div key={index} className="flex flex-wrap items-center gap-2">
+            <span className="grid h-10 w-16 flex-none place-items-center overflow-hidden rounded border border-kumo-line bg-kumo-tint">
+              {url ? (
+                <img src={url} alt="" className="h-full w-full object-cover" />
+              ) : (
+                <Images size={16} className="text-kumo-subtle" />
+              )}
+            </span>
+            <Input
+              aria-label={`第 ${index + 1} 张横幅图片`}
+              value={url}
+              placeholder="/media/… 或 https://…"
+              onChange={(event) =>
+                update(list.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))
+              }
+              className="min-w-0 flex-1"
+            />
+            <UploadButton
+              label="替换"
+              onUploaded={(next) =>
+                update(list.map((item, itemIndex) => (itemIndex === index ? next : item)))
+              }
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<Trash size={14} />}
+              aria-label={`移除第 ${index + 1} 张横幅图片`}
+              onClick={() => update(list.filter((_, itemIndex) => itemIndex !== index))}
+            />
+          </div>
+        ))}
+        {list.length < MAX_HERO_IMAGES && (
+          <div>
+            <Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => update([...list, ""])}>
+              添加图片
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -461,6 +692,12 @@ function SettingField({
   onValue: (value: unknown) => void;
   onJsonText: (value: string) => void;
 }) {
+  if (meta.type === "image") {
+    return <ImageSettingField meta={meta} value={value} onValue={onValue} />;
+  }
+  if (meta.type === "images") {
+    return <ImageListSettingField meta={meta} value={value} onValue={onValue} />;
+  }
   if (meta.type === "boolean") {
     return (
       <div className="flex items-center justify-between gap-4 rounded-lg border border-kumo-line px-4 py-3 lg:col-span-2">

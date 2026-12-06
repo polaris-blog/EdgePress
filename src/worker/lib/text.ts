@@ -69,11 +69,6 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
-export function truncate(value: string, length: number): string {
-  if (value.length <= length) return value;
-  return `${value.slice(0, length).trimEnd()}…`;
-}
-
 export function uniqueSlug(slug: string, existing: string[]): string {
   if (!existing.includes(slug)) return slug;
   let index = 2;

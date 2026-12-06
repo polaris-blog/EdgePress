@@ -26,6 +26,10 @@ export interface SiteSettings {
   seo_default_description: string;
   seo_keywords: string;
   og_image: string;
+  /** Browser tab icon / theme header mark. Empty falls back to /favicon.svg. */
+  site_favicon: string;
+  /** Home banner images: one = static banner, several = carousel. */
+  hero_images: string[];
   cache_enabled: boolean;
   menu_json: MenuItem[];
   permalink_pattern: string;

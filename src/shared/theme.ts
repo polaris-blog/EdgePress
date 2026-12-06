@@ -1,12 +1,8 @@
-export type ThemeSettingType = "color" | "boolean" | "text" | "number" | "select";
+import type { ConfigSetting, ConfigSettingType, ConfigValues } from "./config";
 
-export interface ThemeSetting {
-  type: ThemeSettingType;
-  label?: string;
-  default: string | number | boolean;
-  description?: string;
-  options?: { label: string; value: string }[];
-}
+/** Theme settings share the schema used by plugin settings (`shared/config.ts`). */
+export type ThemeSettingType = ConfigSettingType;
+export type ThemeSetting = ConfigSetting;
 
 export const THEME_TEMPLATE_KEYS = [
   "index",
@@ -36,7 +32,7 @@ export interface ThemeManifest {
   /** Virtual filesystem of the theme (templates + assets). */
   files: Record<string, string>;
   settings: Record<string, ThemeSetting>;
-  defaults: Record<string, string | number | boolean>;
+  defaults: ConfigValues;
   /** Maps a color setting key to a CSS custom property, e.g. { primaryColor: "--ep-orange" }. */
   cssVarMap?: Record<string, string>;
   capabilities?: string[];
@@ -44,6 +40,4 @@ export interface ThemeManifest {
 
 export interface ThemePackage extends ThemeManifest {}
 
-export interface ThemeConfig {
-  [key: string]: string | number | boolean;
-}
+export type ThemeConfig = ConfigValues;

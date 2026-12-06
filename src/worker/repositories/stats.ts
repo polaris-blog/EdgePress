@@ -130,3 +130,16 @@ export async function hitRateLimit(
     return true;
   }
 }
+
+/**
+ * Clears a counter after a successful action. Without this every successful
+ * login would consume the per-account budget and the eighth login inside the
+ * window would be rejected even though no password was ever guessed wrong.
+ */
+export async function resetRateLimit(env: Env, key: string): Promise<void> {
+  try {
+    await run(env.DB, "DELETE FROM rate_limits WHERE key = ?", key);
+  } catch {
+    // Best effort: a failed reset only keeps the counter for its window.
+  }
+}

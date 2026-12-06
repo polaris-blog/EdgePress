@@ -337,7 +337,22 @@ QuickJS 是解释器沙箱，不是绝对安全的多租户隔离边界。EdgePr
 
 ### 配置
 
-插件卡片 → **配置**，保存 JSON 对象，插件通过 `ctx.config` 读取。
+在插件源码中用 `settings` 声明配置项，后台会把它们渲染成与主题设置相同的表单（布尔开关、颜色、下拉、数字、文本），不需要手写 JSON：
+
+```js
+plugin({
+  id: "my-plugin",
+  // ...
+  settings: {
+    enabled: { type: "boolean", label: "启用", default: true },
+    token: { type: "text", label: "Token", default: "" },   // 名称含 token/secret 时输入框会被遮蔽
+    cacheTtl: { type: "number", label: "缓存秒数", default: 1800 },
+  },
+  defaults: { enabled: true, token: "", cacheTtl: 1800 }
+});
+```
+
+插件通过 `ctx.config` 读取保存后的值。未声明 `settings` 的旧插件仍可配置：后台会按现有配置值的类型生成字段，编辑后以扁平字符串/数字/布尔保存。
 
 ### 日志
 

@@ -3,6 +3,7 @@ import type { Paginated } from "../../shared/types";
 import { all, count, first, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike } from "../lib/text";
+import { normalizePage, pageOffset } from "../lib/pagination";
 
 export interface MediaRecord {
   id: number;
@@ -22,8 +23,8 @@ export async function listMedia(
   env: Env,
   options: { page?: number; perPage?: number; q?: string; mime?: string } = {},
 ): Promise<Paginated<MediaRecord>> {
-  const page = Math.max(1, options.page ?? 1);
-  const perPage = Math.min(100, Math.max(1, options.perPage ?? 24));
+  const page = normalizePage(options.page);
+  const perPage = Math.min(100, Math.max(1, Math.trunc(options.perPage ?? 24)));
   const where: string[] = ["1 = 1"];
   const params: unknown[] = [];
   if (options.q) {
@@ -44,7 +45,7 @@ export async function listMedia(
     `SELECT * FROM media WHERE ${whereSql} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
     ...params,
     perPage,
-    (page - 1) * perPage,
+    pageOffset(page, perPage),
   );
   return {
     items: rows.map((row) => ({

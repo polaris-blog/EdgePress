@@ -1,4 +1,5 @@
 import type { PluginManifest } from "./types";
+import { resolveConfig, validateConfigSchema } from "../../shared/config";
 import { hasNetworkPermission, sourceUsesFetch, type NetworkGateway, type NetworkResponse } from "./network";
 import { DATA_PERMISSIONS, hasPermission, sourceUsesSettings, type PluginDataContext } from "./data";
 import {
@@ -521,7 +522,9 @@ async function readManifest(session: SandboxSession): Promise<PluginManifest> {
         minVersion: String((def && def.minVersion) || "1.0.0"),
         permissions: (def && Array.isArray(def.permissions)) ? def.permissions : [],
         hooks: (def && def.hooks && typeof def.hooks === "object") ? Object.keys(def.hooks) : [],
-        filters: (def && def.filters && typeof def.filters === "object") ? Object.keys(def.filters) : []
+        filters: (def && def.filters && typeof def.filters === "object") ? Object.keys(def.filters) : [],
+        settings: (def && def.settings && typeof def.settings === "object" && !Array.isArray(def.settings)) ? def.settings : {},
+        defaults: (def && def.defaults && typeof def.defaults === "object" && !Array.isArray(def.defaults)) ? def.defaults : {}
       };
     })(__edgepress_plugin))`;
   const handle = await vm.eval(script, "inspect.js");
@@ -549,6 +552,13 @@ async function readManifest(session: SandboxSession): Promise<PluginManifest> {
     }
   }
 
+  // A malformed settings schema would render a broken admin form, so it is a
+  // hard error at install/update time (the author sees the message in the UI).
+  const schema = validateConfigSchema(raw.settings);
+  if (!schema.ok) {
+    throw new PluginRuntimeError(`插件设置项无效：${schema.errors[0]}`);
+  }
+
   return {
     id,
     name,
@@ -560,6 +570,8 @@ async function readManifest(session: SandboxSession): Promise<PluginManifest> {
     permissions,
     hooks,
     filters,
+    settings: schema.schema,
+    defaults: resolveConfig(schema.schema, raw.defaults),
   };
 }
 

@@ -4,6 +4,7 @@ import tagLookupIndexSql from "../../../migrations/0003_tag_lookup_index.sql";
 import pluginStateSql from "../../../migrations/0004_plugin_state.sql";
 import type { Env } from "../types";
 import { nowIso } from "../lib/dates";
+import { splitSqlStatements } from "../lib/sql";
 import { backfillExamplePlugin } from "../repositories/plugins";
 import { syncBuiltinThemes } from "../repositories/themes";
 
@@ -37,43 +38,6 @@ function cleanSql(sql: string): string {
     .trim();
 }
 
-/** Splits a SQL script into statements without breaking quoted semicolons. */
-function splitStatements(sql: string): string[] {
-  const statements: string[] = [];
-  let current = "";
-  let quote: "'" | '"' | null = null;
-  for (let i = 0; i < sql.length; i++) {
-    const char = sql[i];
-    if (quote) {
-      current += char;
-      if (char === quote) {
-        if (sql[i + 1] === quote) {
-          current += sql[i + 1];
-          i++;
-        } else {
-          quote = null;
-        }
-      }
-      continue;
-    }
-    if (char === "'" || char === '"') {
-      quote = char;
-      current += char;
-      continue;
-    }
-    if (char === ";") {
-      const statement = current.trim();
-      if (statement) statements.push(statement);
-      current = "";
-      continue;
-    }
-    current += char;
-  }
-  const tail = current.trim();
-  if (tail) statements.push(tail);
-  return statements;
-}
-
 /**
  * A migration is only ever applied once, but two isolates may cold-start at the
  * same moment. ALTER TABLE cannot use IF NOT EXISTS, so a concurrent duplicate
@@ -85,7 +49,7 @@ function isIdempotentError(error: unknown): boolean {
 }
 
 async function applySql(env: Env, sql: string): Promise<void> {
-  const statements = splitStatements(cleanSql(sql));
+  const statements = splitSqlStatements(cleanSql(sql));
   const chunkSize = 25;
   for (let i = 0; i < statements.length; i += chunkSize) {
     const chunk = statements.slice(i, i + chunkSize).map((statement) => env.DB.prepare(statement));
@@ -178,14 +142,4 @@ export async function ensureSchema(env: Env): Promise<void> {
   } finally {
     schemaCheck = null;
   }
-}
-
-export async function markMigration(env: Env, migrationId: string) {
-  const migration = MIGRATIONS.find((m) => m.id === migrationId);
-  if (!migration) return;
-  await env.DB.prepare(
-    "INSERT OR IGNORE INTO _edgepress_migrations (id, name, applied_at) VALUES (?, ?, ?)",
-  )
-    .bind(migration.id, migration.name, nowIso())
-    .run();
 }

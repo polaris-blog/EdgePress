@@ -1,12 +1,25 @@
 import { SETTINGS_DEFAULTS } from "../../shared/settings";
 import type { SiteSettings } from "../../shared/types";
 import type { Env } from "../types";
-import { all } from "../lib/db";
+import { all, first } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { cacheDelete, cacheGet, cachePut, clearMemoryCache } from "../services/cache";
 
 const CACHE_KEY = "settings:v1";
 const CACHE_TTL = 300;
+export const MAX_HERO_IMAGES = 5;
+
+/**
+ * Absolute http(s) URL or a same-origin path. `//host` is protocol-relative and
+ * would leave the site, so it is rejected like any other scheme.
+ */
+export function sanitizeImageUrl(value: string): string | null {
+  const url = value.trim().slice(0, 500);
+  if (!url) return null;
+  if (/^https?:\/\/[^\s]+$/i.test(url)) return url;
+  if (url.startsWith("/") && !url.startsWith("//")) return url;
+  return null;
+}
 
 /** Coalesces concurrent cold-start reads so one isolate reads KV/D1 once. */
 let inflight: Promise<SiteSettings> | null = null;
@@ -29,6 +42,14 @@ function normalize(record: Record<string, unknown>): SiteSettings {
   }
   settings.posts_per_page = Math.min(50, Math.max(1, Number(settings.posts_per_page) || 8));
   settings.content_version = String(settings.content_version ?? "1");
+  // Image paths come from the settings table and from backups: keep only
+  // strings the theme can safely put into an attribute.
+  settings.site_favicon = sanitizeImageUrl(String(settings.site_favicon ?? "")) ?? "";
+  const heroes = Array.isArray(settings.hero_images) ? settings.hero_images : [];
+  settings.hero_images = heroes
+    .map((item) => sanitizeImageUrl(typeof item === "string" ? item : ""))
+    .filter((item): item is string => Boolean(item))
+    .slice(0, MAX_HERO_IMAGES);
   return settings as unknown as SiteSettings;
 }
 
@@ -102,10 +123,35 @@ export async function initializeSettings(env: Env): Promise<void> {
   await cacheDelete(env.CACHE, [CACHE_KEY]);
 }
 
+/**
+ * Rotates the content version used by every edge cache key.
+ *
+ * The increment runs inside a single SQL statement: a read-modify-write would
+ * let two concurrent publishes compute the same version, which keeps the pages
+ * rendered before one of them reachable in the Cache API for the full TTL.
+ */
 export async function bumpContentVersion(env: Env): Promise<string> {
-  const settings = await getSettings(env, false);
-  const next = String(Number(settings.content_version || 0) + 1);
-  await saveSettings(env, { content_version: next });
+  const timestamp = nowIso();
+  let next: string;
+  try {
+    const row = await first<{ value: string }>(
+      env.DB,
+      `INSERT INTO settings (key, value, updated_at) VALUES ('content_version', '"2"', ?)
+       ON CONFLICT(key) DO UPDATE SET
+         value = json_quote(COALESCE(CAST(json_extract(settings.value, '$') AS INTEGER), 0) + 1),
+         updated_at = excluded.updated_at
+       RETURNING value`,
+      timestamp,
+    );
+    next = String(JSON.parse(row?.value ?? '"2"'));
+  } catch {
+    // A row holding non-JSON text (hand-edited database) breaks json_extract;
+    // fall back to the previous read-modify-write so publishing never fails.
+    const settings = await getSettings(env, false);
+    next = String(Number(settings.content_version || 0) + 1);
+    await saveSettings(env, { content_version: next });
+  }
+  await cacheDelete(env.CACHE, [CACHE_KEY]);
   // Content changed: drop per-isolate aggregates (taxonomies, site totals) so
   // the next render recomputes them instead of serving stale counts.
   clearMemoryCache();

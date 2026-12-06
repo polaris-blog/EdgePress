@@ -36,7 +36,7 @@ navigation.put("/", async (c) => {
   }
   if (!items.length) return fail(c, "至少保留一个导航菜单项。", 422);
 
-  const current = await getSettings(c.env);
+  const current = await getSettings(c.env, false);
   // Content version bump in the same write: the header is part of every page.
   await saveSettings(c.env, {
     menu_json: items,

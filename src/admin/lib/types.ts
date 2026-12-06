@@ -148,6 +148,8 @@ export interface PluginInfo {
     hooks: string[];
     filters?: string[];
     minVersion: string;
+    settings?: Record<string, ThemeSetting>;
+    defaults?: Record<string, string | number | boolean>;
   } | null;
 }
 
@@ -248,6 +250,8 @@ export interface SiteSettings {
   seo_default_description: string;
   seo_keywords: string;
   og_image: string;
+  site_favicon: string;
+  hero_images: string[];
   cache_enabled: boolean;
   menu_json: { label: string; url: string }[];
   permalink_pattern: string;
@@ -258,7 +262,7 @@ export interface SettingMeta {
   key: keyof SiteSettings;
   label: string;
   group: "general" | "reading" | "comments" | "seo" | "cache";
-  type: "text" | "textarea" | "number" | "boolean" | "json";
+  type: "text" | "textarea" | "number" | "boolean" | "json" | "image" | "images";
   hint?: string;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderMarkdown } from "../src/worker/lib/html";
+import { extractToc, renderMarkdown } from "../src/worker/lib/html";
 
 describe("markdown rendering", () => {
   it("removes scripts and event handlers", () => {
@@ -52,5 +52,19 @@ describe("markdown rendering", () => {
     const result = renderMarkdown(`[EdgePress](https://example.com)`);
     expect(result.html).toContain('rel="noopener noreferrer nofollow"');
     expect(result.html).toContain('target="_blank"');
+  });
+});
+
+describe("extractToc", () => {
+  it("matches the TOC of a fresh render when reading stored HTML", () => {
+    const markdown = `## 第一节\n\n正文\n\n### 第二节\n\n\`\`\`ts\nconst a = 1;\n\`\`\`\n\n#### 第三节`;
+    const rendered = renderMarkdown(markdown);
+    expect(extractToc(rendered.html)).toEqual(rendered.toc);
+    expect(rendered.toc).toHaveLength(2);
+  });
+
+  it("returns an empty list for HTML without headings", () => {
+    expect(extractToc("<p>no headings</p>")).toEqual([]);
+    expect(extractToc("")).toEqual([]);
   });
 });

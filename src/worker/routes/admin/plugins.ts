@@ -16,6 +16,7 @@ import {
   updatePluginSource,
 } from "../../repositories/plugins";
 import { pluginCapabilities, runHook } from "../../plugins/runtime";
+import { resolveConfig, sanitizeFlatConfig } from "../../../shared/config";
 import { inspectPluginSource } from "../../plugins/quickjs";
 import { addAuditLog } from "../../repositories/stats";
 import { getSettings, bumpContentVersion } from "../../repositories/settings";
@@ -140,10 +141,19 @@ const configSchema = z.object({ config: z.record(z.string(), z.unknown()) });
 plugins.put("/:id/config", async (c) => {
   const body = await readJson(c, configSchema);
   if (!body.ok) return body.response;
+  const id = c.req.param("id");
   try {
-    await updatePluginConfig(c.env, c.req.param("id"), body.data.config);
+    const plugin = await getPluginById(c.env, id);
+    if (!plugin) return fail(c, "插件不存在。", 404);
+    // Same coercion as theme settings: values the schema does not declare are
+    // dropped, so the stored config always matches what the admin form shows.
+    const schema = plugin.manifest?.settings ?? {};
+    const config = Object.keys(schema).length
+      ? resolveConfig(schema, body.data.config)
+      : sanitizeFlatConfig(body.data.config);
+    await updatePluginConfig(c.env, id, config);
     await bumpContentVersion(c.env);
-    return ok(c, { config: body.data.config });
+    return ok(c, { config });
   } catch (error) {
     return fail(c, errorMessage(error), 400);
   }

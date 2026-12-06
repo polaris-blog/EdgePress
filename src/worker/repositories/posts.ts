@@ -3,7 +3,8 @@ import type { Paginated, PostStatus, PostSummary } from "../../shared/types";
 import { all, count, first, placeholders, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { escapeLike, slugify, uniqueSlug } from "../lib/text";
-import { renderMarkdown } from "../lib/html";
+import { normalizePage, pageOffset } from "../lib/pagination";
+import { renderMarkdown, extractToc } from "../lib/html";
 
 export interface PostRecord extends PostSummary {
   content_md: string;
@@ -64,8 +65,8 @@ export interface PostQuery {
 }
 
 export async function listPostsAdmin(env: Env, query: PostQuery): Promise<Paginated<PostSummary>> {
-  const page = Math.max(1, query.page ?? 1);
-  const perPage = Math.min(100, Math.max(1, query.perPage ?? 20));
+  const page = normalizePage(query.page);
+  const perPage = Math.min(100, Math.max(1, Math.trunc(query.perPage ?? 20)));
   const where: string[] = ["p.type = ?"];
   const params: unknown[] = [query.type ?? "post"];
   if (query.status && query.status !== "all") {
@@ -94,7 +95,7 @@ export async function listPostsAdmin(env: Env, query: PostQuery): Promise<Pagina
     `${LIST_SELECT} WHERE ${whereSql} ORDER BY p.updated_at DESC LIMIT ? OFFSET ?`,
     ...params,
     perPage,
-    (page - 1) * perPage,
+    pageOffset(page, perPage),
   );
   return {
     items: await attachTags(env, rows),
@@ -115,8 +116,8 @@ export async function listPublished(
     featured?: boolean;
   } = {},
 ): Promise<Paginated<PostSummary>> {
-  const page = Math.max(1, options.page ?? 1);
-  const perPage = Math.min(50, Math.max(1, options.perPage ?? 8));
+  const page = normalizePage(options.page);
+  const perPage = Math.min(50, Math.max(1, Math.trunc(options.perPage ?? 8)));
   const now = nowIso();
   const where: string[] = ["p.type = 'post'", PUBLIC_CONDITION];
   const params: unknown[] = [now];
@@ -142,7 +143,7 @@ export async function listPublished(
     `${LIST_SELECT} ${join} WHERE ${whereSql} GROUP BY p.id ORDER BY p.featured DESC, p.published_at DESC LIMIT ? OFFSET ?`,
     ...params,
     perPage,
-    (page - 1) * perPage,
+    pageOffset(page, perPage),
   );
   return {
     items: await attachTags(env, rows),
@@ -185,7 +186,9 @@ export async function getPostAdmin(env: Env, id: number): Promise<PostRecord | n
   );
   if (!row) return null;
   const [withTags] = await attachTags(env, [row]);
-  withTags.toc = renderMarkdown(row.content_md).toc;
+  // The stored HTML already carries the heading ids, so the TOC never needs a
+  // second Markdown render on the admin/preview path.
+  withTags.toc = extractToc(row.content_html ?? "");
   return withTags;
 }
 
@@ -204,15 +207,10 @@ export async function getPostBySlug(env: Env, type: "post" | "page", slug: strin
   );
   if (!row) return null;
   const [withTags] = await attachTags(env, [row]);
-  withTags.toc = renderMarkdown(row.content_md).toc;
+  // Same as getPostAdmin: derive the TOC from stored HTML instead of re-parsing
+  // the Markdown on every (uncached) page view.
+  withTags.toc = extractToc(row.content_html ?? "");
   return withTags;
-}
-
-export async function getPostByIdOrSlug(env: Env, idOrSlug: string): Promise<PostRecord | null> {
-  const numeric = Number(idOrSlug);
-  if (Number.isFinite(numeric) && numeric > 0) return getPostAdmin(env, numeric);
-  const row = await first<{ id: number }>(env.DB, "SELECT id FROM posts WHERE slug = ? LIMIT 1", idOrSlug);
-  return row ? getPostAdmin(env, row.id) : null;
 }
 
 export async function ensureUniquePostSlug(
@@ -492,22 +490,25 @@ export async function getRevision(env: Env, postId: number, revisionId: number) 
 
 export async function getAdjacentPosts(env: Env, post: PostRecord) {
   const now = nowIso();
-  const previous = await first<{ title: string; slug: string }>(
-    env.DB,
-    `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
-     AND p.published_at < ? AND p.id <> ? ORDER BY p.published_at DESC LIMIT 1`,
-    now,
-    post.published_at,
-    post.id,
-  );
-  const next = await first<{ title: string; slug: string }>(
-    env.DB,
-    `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
-     AND p.published_at > ? AND p.id <> ? ORDER BY p.published_at ASC LIMIT 1`,
-    now,
-    post.published_at,
-    post.id,
-  );
+  // Two independent lookups: run them together instead of paying two round-trips.
+  const [previous, next] = await Promise.all([
+    first<{ title: string; slug: string }>(
+      env.DB,
+      `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
+       AND p.published_at < ? AND p.id <> ? ORDER BY p.published_at DESC LIMIT 1`,
+      now,
+      post.published_at,
+      post.id,
+    ),
+    first<{ title: string; slug: string }>(
+      env.DB,
+      `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
+       AND p.published_at > ? AND p.id <> ? ORDER BY p.published_at ASC LIMIT 1`,
+      now,
+      post.published_at,
+      post.id,
+    ),
+  ]);
   return { previous, next };
 }
 
@@ -541,11 +542,13 @@ export async function getRelatedPosts(env: Env, post: PostRecord, limit = 3): Pr
   return attachTags(env, [...rows, ...fill]);
 }
 
-export async function searchPublished(env: Env, query: string, page = 1, perPage = 10): Promise<Paginated<PostSummary & { highlight?: string }>> {
+export async function searchPublished(env: Env, query: string, pageParam = 1, perPageParam = 10): Promise<Paginated<PostSummary & { highlight?: string }>> {
   const q = query.trim();
   const now = nowIso();
+  const page = normalizePage(pageParam);
+  const perPage = Math.min(50, Math.max(1, Math.trunc(perPageParam)));
   if (!q) return { items: [], page, perPage, total: 0, totalPages: 1 };
-  const offset = (page - 1) * perPage;
+  const offset = pageOffset(page, perPage);
   const hasCjk = /[\u4e00-\u9fff]/.test(q);
   let total = 0;
   let rows: (PostSummary & { highlight?: string })[] = [];
@@ -578,7 +581,10 @@ export async function searchPublished(env: Env, query: string, page = 1, perPage
       rows = [];
     }
   }
-  if (!rows.length) {
+  // Fall back to the LIKE scan only when FTS produced no matches at all. An
+  // empty page caused by an offset past the last hit must keep the FTS total,
+  // otherwise page 1 reports N results and page 2 reports a different number.
+  if (total === 0) {
     const like = `%${escapeLike(q)}%`;
     total = await count(
       env.DB,
@@ -615,14 +621,6 @@ function buildHighlight(text: string, query: string): string {
   if (!words.length) return safe;
   const pattern = new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
   return safe.replace(pattern, "<mark>$1</mark>");
-}
-
-export async function listPublishedForSitemap(env: Env) {
-  return all<{ type: string; slug: string; updated_at: string; published_at: string }>(
-    env.DB,
-    `SELECT type, slug, updated_at, published_at FROM posts WHERE status = 'published'
-     AND type IN ('post','page') ORDER BY published_at DESC LIMIT 5000`,
-  );
 }
 
 /** Rebuilds the whole FTS index (used after tag renames/deletions). */

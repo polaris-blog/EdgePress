@@ -5,12 +5,18 @@ import type { SiteSettings } from "../../../shared/types";
 import { SETTINGS_META } from "../../../shared/settings";
 import { fail, ok, errorMessage } from "../../lib/http";
 import { canManageSite, currentUser } from "../../middleware/auth";
-import { getSettings, saveSettings, bumpContentVersion } from "../../repositories/settings";
+import {
+  getSettings,
+  saveSettings,
+  bumpContentVersion,
+  sanitizeImageUrl,
+  MAX_HERO_IMAGES,
+} from "../../repositories/settings";
 import { addAuditLog } from "../../repositories/stats";
 import { getPostStats } from "../../repositories/posts";
 import { listCategories, listTags } from "../../repositories/taxonomies";
 import { listThemes } from "../../repositories/themes";
-import { getPluginById, listPlugins } from "../../repositories/plugins";
+import { listPluginDetails } from "../../repositories/plugins";
 import { clearMemoryCache } from "../../services/cache";
 import { runHook } from "../../plugins/runtime";
 import { EDGEPRESS_VERSION } from "../../services/setup";
@@ -21,6 +27,8 @@ import {
   validateBackup,
   type BackupPayload,
 } from "../../services/backup";
+import { applySqlBackup, parseSqlBackup } from "../../services/sql-restore";
+import { rebuildAllFts } from "../../repositories/posts";
 
 const settings = new Hono<AppBindings>();
 
@@ -72,6 +80,36 @@ settings.put("/", async (c) => {
       if (meta.key === "posts_per_page") {
         patch.posts_per_page = Math.min(50, Math.max(1, Math.round(num)));
       }
+    } else if (meta.type === "image") {
+      const raw = String(value ?? "").trim();
+      if (!raw) {
+        patch[meta.key] = "";
+        continue;
+      }
+      const url = sanitizeImageUrl(raw);
+      if (!url) {
+        errors.push(`${meta.label} 必须是 http(s) 地址或以 / 开头的站内路径。`);
+        continue;
+      }
+      patch[meta.key] = url;
+    } else if (meta.type === "images") {
+      const list = Array.isArray(value) ? value : [];
+      const urls: string[] = [];
+      for (const item of list) {
+        const raw = String(item ?? "").trim();
+        if (!raw) continue;
+        const url = sanitizeImageUrl(raw);
+        if (!url) {
+          errors.push(`${meta.label} 中的“${raw.slice(0, 60)}”不是合法图片地址。`);
+          break;
+        }
+        urls.push(url);
+      }
+      if (urls.length > MAX_HERO_IMAGES) {
+        errors.push(`${meta.label} 最多 ${MAX_HERO_IMAGES} 张。`);
+        continue;
+      }
+      patch[meta.key] = urls;
     } else if (meta.type === "json") {
       const parsed = linkSchema.safeParse(value);
       if (!parsed.success) {
@@ -105,7 +143,9 @@ settings.put("/", async (c) => {
   try {
     // Fold the content-version bump into the same write batch instead of
     // saving twice (each save is a D1 batch + KV delete + KV write).
-    const current = await getSettings(c.env);
+    // Read straight from D1: a cached value could be older than a concurrent
+    // bump and would write a version that already has cached pages.
+    const current = await getSettings(c.env, false);
     patch.content_version = String(Number(current.content_version || 0) + 1);
     const updated = await saveSettings(c.env, patch as Partial<SiteSettings>);
     clearMemoryCache();
@@ -146,17 +186,14 @@ settings.post("/cache/clear", async (c) => {
 });
 
 async function buildBackup(env: Env, version: string): Promise<BackupPayload> {
-  const [siteSettings, postStats, categories, tags, themes, plugins] = await Promise.all([
+  const [siteSettings, postStats, categories, tags, themes, pluginDetails] = await Promise.all([
     getSettings(env, false),
     getPostStats(env),
     listCategories(env, false),
     listTags(env, false),
     listThemes(env),
-    listPlugins(env),
+    listPluginDetails(env),
   ]);
-  const pluginDetails = (await Promise.all(plugins.map((plugin) => getPluginById(env, plugin.id)))).flatMap(
-    (plugin) => (plugin ? [plugin] : []),
-  );
   const posts = await env.DB.prepare(
     `SELECT p.id, p.type, p.title, p.slug, p.content_md, p.content_html, p.excerpt, p.cover_image, p.status,
        p.category_id, p.template, p.featured, p.allow_comments, p.views, p.reading_time,
@@ -256,6 +293,58 @@ settings.post("/restore", async (c) => {
     return ok(c, { restored: true, report });
   } catch (cause) {
     return fail(c, cause instanceof Error ? cause.message : "恢复失败。", 422);
+  }
+});
+
+const MAX_SQL_UPLOAD = 12_000_000;
+
+async function readSqlBody(c: { req: { text(): Promise<string> } }): Promise<{ text?: string; error?: string; status?: number }> {
+  const raw = await c.req.text();
+  if (raw.length > MAX_SQL_UPLOAD) return { error: "SQL 备份超过 12MB 限制。", status: 413 };
+  return { text: raw };
+}
+
+/** Dry run: parses and validates without touching the database. */
+settings.post("/restore/sql/validate", async (c) => {
+  const body = await readSqlBody(c);
+  if (body.text === undefined) return fail(c, body.error ?? "SQL 备份无效。", body.status ?? 400);
+  const parsed = parseSqlBackup(body.text);
+  if (!parsed.ok) return fail(c, parsed.error, 422);
+  return ok(c, {
+    valid: true,
+    statements: parsed.plan.statements.length,
+    tables: parsed.plan.tables,
+    warnings: [
+      "SQL 备份不包含 SHA-256 校验，只接受 EdgePress 导出的 .sql 文件。",
+      "导入不会改动用户、Session 与 R2 媒体；所有语句均为幂等写入，失败后可重新导入。",
+    ],
+  });
+});
+
+settings.post("/restore/sql", async (c) => {
+  const actor = currentUser(c);
+  const body = await readSqlBody(c);
+  if (body.text === undefined) return fail(c, body.error ?? "SQL 备份无效。", body.status ?? 400);
+  const parsed = parseSqlBackup(body.text);
+  if (!parsed.ok) return fail(c, parsed.error, 422);
+  try {
+    const applied = await applySqlBackup(c.env, parsed.plan);
+    // The snapshot carries its own FTS rows, but rebuilding keeps the index in
+    // sync with whatever the merge produced.
+    await rebuildAllFts(c.env);
+    await bumpContentVersion(c.env);
+    clearMemoryCache();
+    await addAuditLog(c.env, {
+      userId: actor.id,
+      action: "backup.restored_sql",
+      targetType: "backup",
+      detail: `statements=${applied}, tables=${Object.entries(parsed.plan.tables)
+        .map(([table, count]) => `${table}:${count}`)
+        .join(",")}`,
+    });
+    return ok(c, { restored: true, applied, tables: parsed.plan.tables });
+  } catch (cause) {
+    return fail(c, cause instanceof Error ? cause.message : "SQL 恢复失败。", 422);
   }
 });
 

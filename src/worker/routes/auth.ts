@@ -5,7 +5,7 @@ import type { AppBindings } from "../types";
 import { fail, ok, errorMessage, readJson } from "../lib/http";
 import { authenticate, createSession, deleteSession, cleanupSessions } from "../repositories/users";
 import { clearSessionCookies, ensureCsrfCookie, issueSessionCookies, SESSION_COOKIE } from "../middleware/auth";
-import { hitRateLimit, addAuditLog } from "../repositories/stats";
+import { hitRateLimit, resetRateLimit, addAuditLog } from "../repositories/stats";
 import { isInitialized } from "../services/setup";
 import { EDGEPRESS_VERSION } from "../services/setup";
 
@@ -42,6 +42,9 @@ auth.post("/login", async (c) => {
       userAgent: c.req.header("user-agent") ?? "",
     });
     const csrfToken = issueSessionCookies(c, session.token);
+    // The credential was correct, so the per-account counter must not keep
+    // counting this attempt; otherwise legitimate re-logins get throttled.
+    await resetRateLimit(c.env, `login:id:${body.data.identifier.toLowerCase()}`);
     await addAuditLog(c.env, { userId: user.id, action: "auth.login", targetType: "user", targetId: user.id, ip });
     try {
       c.executionCtx.waitUntil(cleanupSessions(c.env).catch(() => undefined));

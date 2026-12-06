@@ -21,10 +21,22 @@ import {
 } from "@phosphor-icons/react";
 import { PageHeader } from "../components/PageHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ConfigField } from "../components/ConfigField";
 import { useToast } from "../components/useToast";
 import { api, ApiError } from "../lib/api";
 import { formatDateTime, relativeTime } from "../lib/format";
-import type { PluginInfo, PluginLog } from "../lib/types";
+import type { PluginInfo, PluginLog, ThemeSetting } from "../lib/types";
+
+type ConfigValue = string | number | boolean;
+type ConfigValues = Record<string, ConfigValue>;
+
+/** Keys that look like credentials are masked in the derived fallback form. */
+const SECRET_KEY = /token|secret|password|apikey|api_key|credential/i;
+
+function derivedSetting(key: string, value: ConfigValue): ThemeSetting {
+  const type = typeof value === "boolean" ? "boolean" : typeof value === "number" ? "number" : "text";
+  return { type, label: key, default: value };
+}
 
 interface PluginsResponse {
   items: PluginInfo[];
@@ -55,13 +67,16 @@ type PluginDetail = PluginInfo & { source: string };
 
 const PLUGIN_TEMPLATE = `// QuickJS 插件示例
 // 可用 API：ctx.log / ctx.warn / ctx.error、ctx.config、payload
+// 可选权限（声明后才会启用对应 API，并自动切换到 asyncify 引擎）：
+//   "net:*"  → ctx.fetch      "store" → ctx.store
+//   "cache"  → ctx.cache      "content.read" → ctx.content
 plugin({
   id: "my-plugin",
   name: "My Plugin",
   version: "1.0.0",
   description: "说明这个插件做什么。",
   author: "Your Name",
-  permissions: ["posts.read"],
+  permissions: [],
   hooks: {
     "post.published": (ctx, payload) => {
       ctx.log("文章已发布：" + payload.post.title);
@@ -77,7 +92,7 @@ export default function PluginsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [configPlugin, setConfigPlugin] = useState<PluginInfo | null>(null);
-  const [configText, setConfigText] = useState("{}");
+  const [configValues, setConfigValues] = useState<ConfigValues>({});
   const [saving, setSaving] = useState(false);
   const [logsPlugin, setLogsPlugin] = useState<PluginInfo | null>(null);
   const [logs, setLogs] = useState<PluginLog[]>([]);
@@ -163,22 +178,33 @@ export default function PluginsPage() {
 
   function openConfig(plugin: PluginInfo) {
     setConfigPlugin(plugin);
-    setConfigText(JSON.stringify(plugin.config ?? {}, null, 2));
+    const schema = plugin.manifest?.settings ?? {};
+    const stored = plugin.config ?? {};
+    const initial: ConfigValues = {};
+    for (const [key, setting] of Object.entries(schema)) {
+      const value = stored[key];
+      initial[key] =
+        typeof value === "string" || typeof value === "number" || typeof value === "boolean"
+          ? value
+          : setting.default;
+    }
+    // Plugins without a declared schema keep their existing flat values so the
+    // JSON editor can be replaced without making the config read-only.
+    if (!Object.keys(schema).length) {
+      for (const [key, value] of Object.entries(stored)) {
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+          initial[key] = value;
+        }
+      }
+    }
+    setConfigValues(initial);
   }
 
   async function saveConfig() {
     if (!configPlugin) return;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(configText);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("必须是对象");
-    } catch {
-      toast("配置必须是合法的 JSON 对象", "error");
-      return;
-    }
     setSaving(true);
     try {
-      await api(`/admin/plugins/${configPlugin.id}/config`, { method: "PUT", body: { config: parsed } });
+      await api(`/admin/plugins/${configPlugin.id}/config`, { method: "PUT", body: { config: configValues } });
       toast("插件配置已保存");
       setConfigPlugin(null);
       await load();
@@ -212,6 +238,23 @@ export default function PluginsPage() {
       toast(cause instanceof ApiError ? cause.message : "卸载失败", "error");
     }
   }
+
+  // Declared schema first; plugins without one fall back to the shape of their
+  // stored config, so the JSON editor could be removed without locking values.
+  const configFields: { key: string; setting: ThemeSetting; secret: boolean }[] = (() => {
+    const schema = configPlugin?.manifest?.settings ?? {};
+    const declared = Object.entries(schema).map(([key, setting]) => ({
+      key,
+      setting,
+      secret: setting.type === "text" && SECRET_KEY.test(key),
+    }));
+    if (declared.length) return declared;
+    return Object.entries(configValues).map(([key, value]) => ({
+      key,
+      setting: derivedSetting(key, value),
+      secret: SECRET_KEY.test(key),
+    }));
+  })();
 
   const memoryMb = data ? Math.round(data.runtime.memoryLimitBytes / 1024 / 1024) : 8;
   const network = data?.runtime.network;
@@ -404,19 +447,30 @@ export default function PluginsPage() {
           <Dialog.Description className="mt-1 text-xs text-kumo-subtle">
             配置以 JSON 保存，插件通过 <code className="rounded bg-kumo-tint px-1">ctx.config</code> 读取。
           </Dialog.Description>
-          <InputArea
-            label="配置 JSON"
-            value={configText}
-            onChange={(event) => setConfigText(event.target.value)}
-            minRows={10}
-            maxRows={18}
-            className="mt-4 font-mono text-xs"
-          />
+          {configFields.length === 0 ? (
+            <p className="mt-4 rounded-lg border border-dashed border-kumo-line px-4 py-6 text-center text-xs text-kumo-subtle">
+              该插件没有声明可配置项。在插件源码的 <code className="ep-mono">plugin({"{ settings }"})</code>{" "}
+              中声明后会显示为表单。
+            </p>
+          ) : (
+            <div className="mt-4 flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
+              {configFields.map(({ key, setting, secret }) => (
+                <ConfigField
+                  key={key}
+                  settingKey={key}
+                  setting={setting}
+                  value={configValues[key] ?? setting.default}
+                  secret={secret}
+                  onChange={(value) => setConfigValues((current) => ({ ...current, [key]: value }))}
+                />
+              ))}
+            </div>
+          )}
           <div className="mt-4 flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setConfigPlugin(null)}>
               取消
             </Button>
-            <Button variant="primary" loading={saving} onClick={saveConfig}>
+            <Button variant="primary" loading={saving} onClick={saveConfig} disabled={configFields.length === 0}>
               保存
             </Button>
           </div>

@@ -65,7 +65,7 @@
 - 主题模板引擎（继承、块、include、条件、循环、过滤器、自动转义），不使用 `eval`
 - QuickJS Hook / Filter 沙箱、指令预算/内存限制、错误隔离、插件日志
 - Cache API 页面缓存 + KV 配置缓存，内容版本号自动失效
-- JSON / SQL 备份导出、SHA-256 完整性校验与浏览器内 JSON 恢复
+- JSON / SQL 备份导出、SHA-256 完整性校验与浏览器内 JSON 恢复；SQL 备份可在后台上传导入（语句白名单 + 幂等分批执行）
 
 ---
 
@@ -125,7 +125,7 @@ wrangler.dev.jsonc          本地开发配置（含本地绑定）
 - **插件只使用 QuickJS**：Workers 禁止宿主 `eval` / `new Function`，也禁止运行时编译 Wasm 字节。EdgePress 在 Wasm 沙箱中解释插件源码，源码保存在 D1，后台修改即时生效，不需要重新部署 Worker。插件不开放 D1、KV、R2 或 Secrets；联网需清单声明 `net:` 权限后通过 `ctx.fetch` 开放（任意 http/https，无需域名白名单），这类插件自动切换 asyncify 引擎并同步调用。
 - **无 R2 时媒体上传不可用**：后台会明确提示绑定方式，不会伪造上传成功。主题与插件元数据不受影响。
 - **无 KV 时降级**：配置与页面缓存退化为内存 Cache/无缓存，功能仍可用，但跨节点命中率下降。
-- **备份边界明确**：JSON 恢复会校验 SHA-256 与数据结构，按 slug 合并内容；SQL 备份供 D1 Console 导入。两者都不包含用户密码、Session、Secrets、R2 媒体与主题包本体；QuickJS 插件源码会包含在 JSON/SQL 备份中。详见 [备份与恢复](docs/BACKUP-RESTORE.md)。
+- **备份边界明确**：JSON 恢复会校验 SHA-256 与数据结构，按 slug 合并内容；SQL 备份既可在 D1 Console 导入，也可后台上传（只接受本站导出的语句形态，幂等可重跑）。两者都不包含用户密码、Session、Secrets、R2 媒体与主题包本体；QuickJS 插件源码会包含在 JSON/SQL 备份中。详见 [备份与恢复](docs/BACKUP-RESTORE.md)。
 - **评论通知邮件未实现**；评论审核在后台完成。
 - **媒体图片宽高元数据未解析**（需要图像解码，Workers CPU 成本高），仅记录文件大小与 MIME。
 - **Markdown 编辑器非所见即所得**，提供实时预览与自动保存。

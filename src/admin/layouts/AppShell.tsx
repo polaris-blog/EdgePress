@@ -78,6 +78,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
 ];
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
+/** Longest path first so `/posts/new` resolves before `/posts`. Sorted once. */
+const ITEMS_BY_DEPTH = [...ALL_ITEMS].sort((a, b) => b.to.length - a.to.length);
 
 function isActive(pathname: string, to: string): boolean {
   if (to === "/") return pathname === "/";
@@ -85,8 +87,7 @@ function isActive(pathname: string, to: string): boolean {
 }
 
 function currentLabel(pathname: string): string {
-  const sorted = [...ALL_ITEMS].sort((a, b) => b.to.length - a.to.length);
-  return sorted.find((item) => isActive(pathname, item.to))?.label ?? "控制台";
+  return ITEMS_BY_DEPTH.find((item) => isActive(pathname, item.to))?.label ?? "控制台";
 }
 
 export function AppShell() {
@@ -151,26 +152,27 @@ function DashboardSidebar() {
         </div>
       </Sidebar.Header>
 
-      {!collapsed && (
-        <div className="px-3 pb-2">
-          <div className="relative">
-            <MagnifyingGlass
-              size={14}
-              className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-kumo-subtle"
-            />
-            <Input
-              aria-label="搜索导航"
-              size="sm"
-              placeholder="快速搜索…"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="w-full pl-8"
-            />
-          </div>
-        </div>
-      )}
-
       <Sidebar.Content>
+        {/* Inside the scrolling body: as a sibling of the sidebar slots it was
+            clipped on mobile, where the drawer only lays out its own children. */}
+        {!collapsed && (
+          <div className="min-w-0 px-3 pb-2">
+            <div className="relative min-w-0">
+              <MagnifyingGlass
+                size={14}
+                className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-kumo-subtle"
+              />
+              <Input
+                aria-label="搜索导航"
+                size="sm"
+                placeholder="快速搜索…"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="w-full pl-8"
+              />
+            </div>
+          </div>
+        )}
         <Sidebar.Group>
           <Sidebar.GroupLabel>账户</Sidebar.GroupLabel>
           <Sidebar.Menu>

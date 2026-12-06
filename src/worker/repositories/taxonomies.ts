@@ -47,24 +47,26 @@ export async function saveCategory(
   env: Env,
   input: { id?: number; name: string; slug?: string; description?: string; parent_id?: number | null; sort_order?: number },
 ): Promise<number> {
-  const slug = input.id
-    ? input.slug
-      ? await uniqueCategorySlug(env, input.slug, input.id)
-      : (await first<{ slug: string }>(env.DB, "SELECT slug FROM categories WHERE id = ?", input.id))?.slug ?? slugify(input.name)
-    : await uniqueCategorySlug(env, input.slug || input.name);
   if (input.id) {
+    // Fields the editor does not send must keep their stored value: writing
+    // `?? 0` / `?? null` here silently reset sort order and parent on every save.
+    const existing = await first<Category>(env.DB, "SELECT * FROM categories WHERE id = ?", input.id);
+    const slug = input.slug
+      ? await uniqueCategorySlug(env, input.slug, input.id)
+      : existing?.slug ?? slugify(input.name);
     await run(
       env.DB,
       "UPDATE categories SET name = ?, slug = ?, description = ?, parent_id = ?, sort_order = ? WHERE id = ?",
       input.name,
       slug,
-      input.description ?? "",
-      input.parent_id ?? null,
-      input.sort_order ?? 0,
+      input.description ?? existing?.description ?? "",
+      input.parent_id === undefined ? (existing?.parent_id ?? null) : input.parent_id,
+      input.sort_order ?? existing?.sort_order ?? 0,
       input.id,
     );
     return input.id;
   }
+  const slug = await uniqueCategorySlug(env, input.slug || input.name);
   const result = await run(
     env.DB,
     "INSERT INTO categories (name, slug, description, parent_id, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -100,12 +102,14 @@ export async function saveTag(
   input: { id?: number; name: string; slug?: string; description?: string },
 ): Promise<number> {
   if (input.id) {
+    // Same rule as categories: an omitted field keeps its stored value.
+    const existing = await first<Tag>(env.DB, "SELECT * FROM tags WHERE id = ?", input.id);
     await run(
       env.DB,
       "UPDATE tags SET name = ?, slug = ?, description = ? WHERE id = ?",
       input.name,
-      input.slug ? slugify(input.slug) : slugify(input.name),
-      input.description ?? "",
+      input.slug ? slugify(input.slug) : existing?.slug ?? slugify(input.name),
+      input.description ?? existing?.description ?? "",
       input.id,
     );
     return input.id;

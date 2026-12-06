@@ -17,12 +17,14 @@ import {
 import { getApprovedCommentTree } from "../repositories/comments";
 import { trackVisit } from "../repositories/stats";
 import { all } from "../lib/db";
+import { normalizePage } from "../lib/pagination";
 import { renderThemeTemplate } from "../theme/engine";
 import { runFilter } from "../plugins/runtime";
 import { getSiteTotals } from "./setup";
 import { memo } from "./cache";
 import { escapeHtml } from "../lib/html";
 import { sanitizeMenu } from "../lib/menu";
+import { isProbePath } from "../lib/text";
 import type { Category, Tag } from "../repositories/taxonomies";
 
 type Ctx = Context<AppBindings>;
@@ -152,6 +154,7 @@ async function baseContext(c: Ctx, options: BaseOptions) {
   const head = await runFilter(env, "head.afterRender", "", { path: options.path });
   const footer = await runFilter(env, "footer.afterRender", "", { path: options.path });
   const year = new Date().getUTCFullYear();
+  const assetUrl = (value: string) => (value.startsWith("http") ? value : absoluteUrl(siteUrl, value));
   return {
     settings,
     theme,
@@ -166,6 +169,8 @@ async function baseContext(c: Ctx, options: BaseOptions) {
         language: settings.language,
         footer_text: settings.site_footer_text,
         footer_note: "Cloudflare Workers · D1 · KV",
+        favicon: settings.site_favicon ? assetUrl(settings.site_favicon) : "",
+        hero_images: settings.hero_images.map(assetUrl),
         year,
         menu,
         post_count: totals.posts,
@@ -413,14 +418,14 @@ async function buildPostResponse(
   const env = c.env;
   const origin = new URL(c.req.url).origin;
   const { settings, theme } = await siteBundle(env);
-  const [comments, adjacent, related, commentCount] = await Promise.all([
+  const [comments, adjacent, related] = await Promise.all([
     getApprovedCommentTree(env, post.id),
     getAdjacentPosts(env, post),
     getRelatedPosts(env, post, 3),
-    env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE post_id = ? AND status = 'approved'")
-      .bind(post.id)
-      .first<{ n: number }>(),
   ]);
+  // The tree contains every approved comment exactly once (deep and orphaned
+  // replies are flattened into it), so counting it avoids another D1 query.
+  const commentCount = comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0);
   const publicUrl = postUrl(settings, post);
   // Plugins may rewrite the rendered article body (shortcodes, lazy media,
   // ad slots). The result is cached with the page, so it must stay pure.
@@ -469,7 +474,7 @@ async function buildPostResponse(
       : null,
     related: withUrls(settings, related),
     comments,
-    comment_count: commentCount?.n ?? 0,
+    comment_count: commentCount,
     comments_enabled: settings.comments_enabled,
     comment_notice: c.req.query("comment") ?? "",
     bodyClass: options.preview ? "post-page preview" : "post-page",
@@ -607,8 +612,9 @@ export async function renderCategoryPage(c: Ctx, slug: string): Promise<Response
   return cachedResponse(c, bundle, async () => {
     const category = await getCategoryBySlug(env, slug);
     if (!category) return renderNotFound(c);
-    const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+    const page = normalizePage(c.req.query("page"));
     const latest = await listPublished(env, { page, perPage: settings.posts_per_page, categorySlug: slug });
+    if (page > latest.totalPages) return renderNotFound(c);
     const base = await baseContext(c, {
       origin,
       path: `/category/${slug}`,
@@ -633,8 +639,9 @@ export async function renderTagPage(c: Ctx, slug: string): Promise<Response> {
   return cachedResponse(c, bundle, async () => {
     const tag = await getTagBySlug(env, slug);
     if (!tag) return renderNotFound(c);
-    const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+    const page = normalizePage(c.req.query("page"));
     const latest = await listPublished(env, { page, perPage: settings.posts_per_page, tagSlug: slug });
+    if (page > latest.totalPages) return renderNotFound(c);
     const base = await baseContext(c, {
       origin,
       path: `/tag/${slug}`,
@@ -656,7 +663,7 @@ export async function renderSearchPage(c: Ctx): Promise<Response> {
   const bundle = await siteBundle(env);
   const settings = bundle.settings;
   const q = (c.req.query("q") ?? "").trim().slice(0, 80);
-  const page = Math.max(1, Number(c.req.query("page") ?? 1) || 1);
+  const page = normalizePage(c.req.query("page"));
   track(c, "/search");
   // Search is expensive (FTS + LIKE fallback), so it is cached as well; the
   // query string is part of the cache key. Very long/odd queries bypass the
@@ -745,8 +752,11 @@ export async function renderNotFound(c: Ctx): Promise<Response> {
     return render(theme, "404", { ...base.context, bodyClass: "not-found" }, 404);
   };
   // Stale links and scanner probes hit this on every request; cache the
-  // negative result for a few minutes (admin paths stay uncached).
-  if (c.req.method !== "GET" || !settings.cache_enabled || path.startsWith("/admin")) {
+  // negative result for a few minutes (admin paths stay uncached). Probe paths
+  // are answered without caching so scanner traffic cannot fill the edge cache
+  // with one entry per guessed URL.
+  const isProbe = path.split("/").filter(Boolean).some((segment) => isProbePath(segment));
+  if (c.req.method !== "GET" || !settings.cache_enabled || path.startsWith("/admin") || isProbe) {
     return build();
   }
   return withEdgeCache(c, `${settings.content_version}-404`, 180, build, { statuses: [404] });

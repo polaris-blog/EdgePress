@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Badge,
-  Button,
-  Dialog,
-  Input,
-  LayerCard,
-  Loader,
-  Select,
-  Switch,
-} from "@cloudflare/kumo";
+import { Badge, Button, Dialog, LayerCard, Loader } from "@cloudflare/kumo";
 import {
   ArrowClockwise,
   CheckCircle,
@@ -18,9 +9,10 @@ import {
 } from "@phosphor-icons/react";
 import { PageHeader } from "../components/PageHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ConfigField } from "../components/ConfigField";
 import { useToast } from "../components/useToast";
 import { api, ApiError } from "../lib/api";
-import type { ThemeInfo, ThemeSetting } from "../lib/types";
+import type { ThemeInfo } from "../lib/types";
 
 interface ThemesResponse {
   items: ThemeInfo[];
@@ -349,78 +341,4 @@ export default function ThemesPage() {
   );
 }
 
-function ConfigField({
-  settingKey,
-  setting,
-  value,
-  onChange,
-}: {
-  settingKey: string;
-  setting: ThemeSetting;
-  value: string | number | boolean;
-  onChange: (value: string | number | boolean) => void;
-}) {
-  if (setting.type === "boolean") {
-    return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-kumo-line px-3 py-2.5">
-        <div>
-          <p className="text-sm text-kumo-default">{setting.label ?? settingKey}</p>
-          {setting.description && <p className="text-[11px] text-kumo-subtle">{setting.description}</p>}
-        </div>
-        <Switch checked={value === true} onClick={() => onChange(!(value === true))} aria-label={setting.label ?? settingKey} />
-      </div>
-    );
-  }
-  if (setting.type === "color") {
-    return (
-      <div className="flex items-end gap-3">
-        <div>
-          <p className="mb-1 text-xs text-kumo-default">{setting.label ?? settingKey}</p>
-          <input
-            type="color"
-            value={String(value || "#f6821f")}
-            onChange={(event) => onChange(event.target.value)}
-            className="h-9 w-14 cursor-pointer rounded border border-kumo-line bg-kumo-control p-1"
-            aria-label={`${setting.label ?? settingKey} 颜色选择器`}
-          />
-        </div>
-        <Input
-          label="Hex"
-          value={String(value)}
-          onChange={(event) => onChange(event.target.value)}
-          className="w-32 font-mono"
-        />
-      </div>
-    );
-  }
-  if (setting.type === "select") {
-    const map: Record<string, string> = {};
-    for (const option of setting.options ?? []) map[option.value] = option.label;
-    return (
-      <Select
-        label={setting.label ?? settingKey}
-        value={String(value)}
-        items={map}
-        onValueChange={(next) => onChange(String(next))}
-      />
-    );
-  }
-  if (setting.type === "number") {
-    return (
-      <Input
-        label={setting.label ?? settingKey}
-        type="number"
-        value={String(value)}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
-    );
-  }
-  return (
-    <Input
-      label={setting.label ?? settingKey}
-      value={String(value)}
-      onChange={(event) => onChange(event.target.value)}
-      description={setting.description}
-    />
-  );
-}
+

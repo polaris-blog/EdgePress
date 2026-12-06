@@ -1,7 +1,7 @@
 {
   "id": "paper",
   "name": "Paper Journal",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "克制的编辑排版主题：米色纸张、衬线标题与编号文章列表。",
   "author": "EdgePress",
   "minVersion": "1.0.0",
@@ -36,5 +36,14 @@
   "cssVarMap": {
     "accentColor": "--p-accent"
   },
-  "capabilities": ["posts", "pages", "categories", "tags", "search", "comments", "rss", "sitemap"]
+  "capabilities": [
+    "posts",
+    "pages",
+    "categories",
+    "tags",
+    "search",
+    "comments",
+    "rss",
+    "sitemap"
+  ]
 }

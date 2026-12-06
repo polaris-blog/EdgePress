@@ -126,6 +126,12 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
   const [revisionBusy, setRevisionBusy] = useState(false);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  /**
+   * Counts user edits so a save that resolves after further typing does not
+   * clear the dirty flag: those newer edits would never be autosaved and the
+   * beforeunload guard would stay silent, losing them on navigation.
+   */
+  const editSeqRef = useRef(0);
 
   const base = type === "page" ? "/pages" : "/posts";
   const categoryItems = useMemo(() => {
@@ -135,9 +141,12 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
   }, [categories]);
 
   const previewHtml = useMemo(() => {
+    // Parsing the whole article on every keystroke is wasted work while the
+    // editor is on the write tab, so it only runs when the preview is visible.
+    if (tab !== "preview") return "";
     const body = marked.parse(form.content_md || "") as string;
     return `<!doctype html><html><head><meta charset="utf-8"><style>${PREVIEW_CSS}</style></head><body>${body}</body></html>`;
-  }, [form.content_md]);
+  }, [form.content_md, tab]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -184,6 +193,7 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
 
   const patch = useCallback((partial: Partial<EditorForm>) => {
     setForm((current) => ({ ...current, ...partial }));
+    editSeqRef.current += 1;
     setDirty(true);
     dirtyRef.current = true;
   }, []);
@@ -224,6 +234,7 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
       }
       setSaving(true);
       savingRef.current = true;
+      const editSeq = editSeqRef.current;
       try {
         const body = payload(statusOverride);
         if (id) {
@@ -236,8 +247,12 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
           navigate(`${base}/${created.id}`, { replace: true });
         }
         if (statusOverride) setForm((current) => ({ ...current, status: statusOverride }));
-        setDirty(false);
-        dirtyRef.current = false;
+        // Only mark the editor clean when nothing changed while the request
+        // was in flight; otherwise the autosave effect re-arms for the newer text.
+        if (editSeqRef.current === editSeq) {
+          setDirty(false);
+          dirtyRef.current = false;
+        }
         setSavedAt(new Date().toISOString());
         if (!silent) toast(statusOverride === "published" ? "已发布" : "已保存");
         if (id && !silent) {

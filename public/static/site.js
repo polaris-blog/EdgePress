@@ -63,6 +63,55 @@
     }
   }
 
+
+  /* Home banner: a single configured image stays static, two or more become a
+     carousel. Autoplay is skipped for reduced-motion visitors and pauses while
+     the banner is hovered or focused. */
+  document.querySelectorAll("[data-hero-carousel]").forEach(function (root) {
+    var slides = [].slice.call(root.querySelectorAll("[data-hero-slide]"));
+    if (slides.length < 2) return;
+    var index = 0;
+    var timer = 0;
+    var paused = false;
+    var dots = document.createElement("div");
+    dots.className = "hero-dots";
+    var buttons = slides.map(function (slide, i) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-label", "切换到第 " + (i + 1) + " 张横幅图片");
+      button.addEventListener("click", function () {
+        show(i);
+        restart();
+      });
+      dots.appendChild(button);
+      return button;
+    });
+    root.appendChild(dots);
+    function show(next) {
+      index = (next + slides.length) % slides.length;
+      slides.forEach(function (slide, i) {
+        var active = i === index;
+        slide.classList.toggle("is-active", active);
+        slide.setAttribute("aria-hidden", active ? "false" : "true");
+        buttons[i].classList.toggle("is-active", active);
+        buttons[i].setAttribute("aria-pressed", active ? "true" : "false");
+      });
+    }
+    function restart() {
+      if (timer) window.clearInterval(timer);
+      if (reduceMotion) return;
+      timer = window.setInterval(function () {
+        if (!paused) show(index + 1);
+      }, 6000);
+    }
+    root.addEventListener("pointerenter", function () { paused = true; });
+    root.addEventListener("pointerleave", function () { paused = false; });
+    root.addEventListener("focusin", function () { paused = true; });
+    root.addEventListener("focusout", function () { paused = false; });
+    show(0);
+    restart();
+  });
+
   /* Page transitions: fade content out on internal link clicks, then let the
      next server-rendered page fade in through CSS. */
   if (!reduceMotion) {

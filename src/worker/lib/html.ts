@@ -168,34 +168,36 @@ export interface TocItem {
 }
 
 /**
- * Renders untrusted Markdown into sanitized HTML.
- * All HTML produced here is safe to inject with raw template output.
+ * Extracts the table of contents from already-rendered HTML.
+ *
+ * Re-rendering the Markdown just to list the headings costs a full parse,
+ * syntax highlighting and sanitisation pass per request, while `content_html`
+ * is stored on every save and already contains the `id` attributes.
  */
-export function renderMarkdown(markdown: string): RenderedMarkdown {
-  const raw = marked.parse(markdown ?? "") as string;
-  const html = sanitizeHtml(raw, SANITIZE_OPTIONS);
+export function extractToc(html: string): TocItem[] {
   const toc: TocItem[] = [];
   const headingRe = /<h([23])\s+id="([^"]+)"[^>]*>([\s\S]*?)<\/h\1>/g;
   let match: RegExpExecArray | null;
   while ((match = headingRe.exec(html))) {
     toc.push({ level: Number(match[1]), id: match[2], text: stripHtml(match[3]) });
   }
+  return toc;
+}
+
+/**
+ * Renders untrusted Markdown into sanitized HTML.
+ * All HTML produced here is safe to inject with raw template output.
+ */
+export function renderMarkdown(markdown: string): RenderedMarkdown {
+  const raw = marked.parse(markdown ?? "") as string;
+  const html = sanitizeHtml(raw, SANITIZE_OPTIONS);
   return {
     html,
     excerpt: excerptFromMarkdown(markdown),
     readingTime: readingTime(markdown),
-    toc,
+    toc: extractToc(html),
     text: stripHtml(html),
   };
-}
-
-export function isSafeUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url, "https://placeholder.local");
-    return ["http:", "https:", "mailto:"].includes(parsed.protocol);
-  } catch {
-    return false;
-  }
 }
 
 export { escapeHtml };

@@ -89,9 +89,18 @@ SQL 文件使用 `BEGIN TRANSACTION` / `COMMIT`，包含 `INSERT OR REPLACE`、Q
 - 评论按备份中的 id 合并；回复关系在同批次恢复后重建。
 - 备份外的孤立评论会给出警告并跳过。
 
-## 4. SQL 恢复（D1 Console）
+## 4. SQL 恢复（后台上传或 D1 Console）
 
 适用场景：需要离线迁移、重建站点或绕过应用层批量恢复。
+
+**方式 A：后台上传（推荐）**
+
+1. 设置 → 缓存与备份 → **选择备份并校验**，选择 `.sql` 文件。
+2. 后台会先解析并校验语句白名单（只接受 EdgePress 导出的语句形态），显示将写入的语句数与涉及表。
+3. 确认后由 Worker 通过 D1 `batch` 分批执行；所有语句都是幂等写入，中途失败可修正后重新导入。
+4. 导入完成后自动重建 FTS 索引并提升内容版本号，前台缓存随即失效。
+
+**方式 B：D1 Console**
 
 1. 在 Cloudflare Dashboard → D1 → 你的数据库 → **Console** 中执行 SQL 备份文件。
 2. 目标数据库必须已经完成 EdgePress 初始化，拥有相同表结构。
@@ -99,7 +108,7 @@ SQL 文件使用 `BEGIN TRANSACTION` / `COMMIT`，包含 `INSERT OR REPLACE`、Q
 4. 若备份中的 `active_theme` 不可用，SQL 不会覆盖该设置；导入后在后台确认主题。
 5. 导入完成后，在后台 **系统状态 → 重建内容 HTML** 或 **设置 → 清理全部缓存**。
 
-> SQL 恢复不会执行 JSON 的 SHA-256 应用层校验。请自行保证 SQL 文件来源可信且未被篡改。
+> SQL 恢复不会执行 JSON 的 SHA-256 应用层校验。上传通道只接受以 `-- EdgePress SQL backup` 开头且语句全部命中白名单的文件，因此请使用本站导出的 SQL，不要手工拼接。
 
 ## 5. R2 媒体备份
 
@@ -117,8 +126,10 @@ R2 文件不在 JSON/SQL 备份中。请使用：
 |---|---|---|
 | GET | `/api/admin/settings/export` | JSON 备份 |
 | GET | `/api/admin/settings/export-sql` | SQL 备份 |
-| POST | `/api/admin/settings/restore/validate` | 仅校验，返回报告 |
-| POST | `/api/admin/settings/restore` | 校验并恢复 |
+| POST | `/api/admin/settings/restore/validate` | 仅校验 JSON，返回报告 |
+| POST | `/api/admin/settings/restore` | 校验并恢复 JSON |
+| POST | `/api/admin/settings/restore/sql/validate` | 仅校验 SQL 语句白名单 |
+| POST | `/api/admin/settings/restore/sql` | 按白名单分批导入 SQL |
 
 所有接口要求管理员权限与 CSRF Token（GET 导出只需会话）。请求体上限 12MB。
 

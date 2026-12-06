@@ -1,5 +1,6 @@
 import type { Env } from "../types";
 import type { ThemeConfig, ThemePackage } from "../../shared/theme";
+import { resolveConfig, validateConfigSchema } from "../../shared/config";
 import { all, first, run } from "../lib/db";
 import { nowIso } from "../lib/dates";
 import { BUILTIN_THEMES, DEFAULT_THEME } from "../theme/builtin";
@@ -55,12 +56,8 @@ export function validateThemePackage(input: unknown): { ok: true; theme: ThemePa
   for (const [key, path] of Object.entries(templates)) {
     if (typeof path !== "string" || !files[path]) return { ok: false, error: `模板 ${key} 指向的文件不存在：${path}` };
   }
-  const settings = (candidate.settings ?? {}) as ThemePackage["settings"];
-  for (const [key, setting] of Object.entries(settings)) {
-    if (!setting || typeof setting !== "object" || !["color", "boolean", "text", "number", "select"].includes(setting.type)) {
-      return { ok: false, error: `设置项 ${key} 的类型无效。` };
-    }
-  }
+  const schema = validateConfigSchema(candidate.settings);
+  if (!schema.ok) return { ok: false, error: schema.errors[0] ?? "主题设置项无效。" };
   return {
     ok: true,
     theme: {
@@ -73,32 +70,17 @@ export function validateThemePackage(input: unknown): { ok: true; theme: ThemePa
       minVersion: candidate.minVersion ?? "1.0.0",
       templates,
       files,
-      settings,
-      defaults: (candidate.defaults ?? {}) as ThemePackage["defaults"],
+      settings: schema.schema,
+      defaults: resolveConfig(schema.schema, candidate.defaults),
       cssVarMap: (candidate.cssVarMap ?? {}) as Record<string, string>,
       capabilities: Array.isArray(candidate.capabilities) ? candidate.capabilities : [],
     },
   };
 }
 
+/** Theme config uses the same coercion rules as plugin config. */
 export function resolveThemeConfig(pkg: ThemePackage, config: ThemeConfig): ThemeConfig {
-  const resolved: ThemeConfig = { ...pkg.defaults };
-  for (const [key, setting] of Object.entries(pkg.settings ?? {})) {
-    const value = config[key];
-    if (value === undefined) continue;
-    if (setting.type === "boolean") resolved[key] = value === true || value === "true";
-    else if (setting.type === "number") {
-      const num = Number(value);
-      if (Number.isFinite(num)) resolved[key] = num;
-    } else if (setting.type === "color") {
-      if (typeof value === "string" && /^#[0-9a-f]{3,8}$/i.test(value)) resolved[key] = value;
-    } else if (setting.type === "select") {
-      if (setting.options?.some((option) => option.value === value)) resolved[key] = String(value);
-    } else {
-      resolved[key] = String(value).slice(0, 500);
-    }
-  }
-  return resolved;
+  return resolveConfig(pkg.settings, config);
 }
 
 export function buildThemeVars(pkg: ThemePackage, config: ThemeConfig): string {

@@ -25,15 +25,20 @@ interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   form?: FormData;
+  /** Raw text body (SQL backups); sent as text/plain instead of JSON. */
+  raw?: string;
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = options.method ?? (options.body || options.form ? "POST" : "GET");
+  const method = options.method ?? (options.body || options.form || options.raw !== undefined ? "POST" : "GET");
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["x-csrf-token"] = readCsrfToken();
   let body: BodyInit | undefined;
   if (options.form) {
     body = options.form;
+  } else if (options.raw !== undefined) {
+    headers["content-type"] = "text/plain; charset=utf-8";
+    body = options.raw;
   } else if (options.body !== undefined) {
     headers["content-type"] = "application/json";
     body = JSON.stringify(options.body);

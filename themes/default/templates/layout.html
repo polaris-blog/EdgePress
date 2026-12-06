@@ -32,7 +32,12 @@
   <meta name="twitter:title" content="{{ meta.title }}">
   <meta name="twitter:description" content="{{ meta.description }}">
   <link rel="alternate" type="application/rss+xml" title="{{ site.title }}" href="/rss.xml">
+  {% if site.favicon %}
+  <link rel="icon" href="{{ site.favicon }}">
+  <link rel="apple-touch-icon" href="{{ site.favicon }}">
+  {% else %}
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  {% endif %}
   <link rel="stylesheet" href="{{ theme.styleUrl }}">
   <style>{{{ theme.vars }}}</style>
   <meta name="generator" content="EdgePress">

@@ -316,6 +316,8 @@ export async function restoreBackup(
     const excerpt = text(post.excerpt) || rendered.excerpt;
     const readingTime = integer(post.reading_time, rendered.readingTime);
     const categoryId = categoryIdMap.get(integer(post.category_id, -1)) ?? null;
+    // The backup carries no users, so new rows are attributed to the operator
+    // performing the restore. Existing rows keep their author (see the upsert).
     const values = [
       text(post.type),
       text(post.title),
@@ -350,7 +352,7 @@ export async function restoreBackup(
        ON CONFLICT(type, slug) DO UPDATE SET
          title = excluded.title, content_md = excluded.content_md, content_html = excluded.content_html,
          excerpt = excluded.excerpt, cover_image = excluded.cover_image, status = excluded.status,
-         author_id = excluded.author_id, category_id = excluded.category_id, template = excluded.template,
+         author_id = COALESCE(posts.author_id, excluded.author_id), category_id = excluded.category_id, template = excluded.template,
          featured = excluded.featured, allow_comments = excluded.allow_comments,
          reading_time = excluded.reading_time, published_at = excluded.published_at,
          created_at = excluded.created_at, updated_at = excluded.updated_at,
