@@ -89,7 +89,7 @@ describe("built-in theme rendering", () => {
     expect(html).not.toContain("data-hero-carousel");
   });
 
-  it("replaces the hero with a static banner for a single image", () => {
+  it("replaces the hero with a static banner that keeps the hero copy", () => {
     const html = renderThemeTemplate(
       loadTheme("default"),
       "index",
@@ -99,6 +99,11 @@ describe("built-in theme rendering", () => {
     expect(html).toContain("https://cdn.example.com/a.jpg");
     expect(html).not.toContain("hero-card");
     expect(html).not.toContain("hero-dots");
+    // The banner overlay must still show title, description and the CTA.
+    expect(html).toContain("hero-banner-overlay");
+    expect(html).toContain("EdgePress Test");
+    expect(html).toContain("描述");
+    expect(html).toContain("开始阅读");
   });
 
   it("turns the banner into a carousel for multiple images", () => {
@@ -120,12 +125,15 @@ describe("built-in theme rendering", () => {
     expect(fallback).toContain('rel="icon" href="/favicon.svg"');
   });
 
-  it("replaces the paper hero with a banner and keeps the mobile nav", () => {
+  it("replaces the paper hero with a banner that keeps the editorial copy", () => {
     const html = renderThemeTemplate(loadTheme("paper"), "index", homeContext({ heroImages: ["/media/paper.jpg"] }));
     expect(html).toContain("p-mobile-nav");
     expect(html).toContain("data-nav-toggle");
     expect(html).toContain("data-hero-carousel");
     expect(html).toContain("/media/paper.jpg");
     expect(html).not.toContain('class="p-hero"');
+    expect(html).toContain("p-banner-overlay");
+    expect(html).toContain("EdgePress Test");
+    expect(html).toContain("篇文章");
   });
 });

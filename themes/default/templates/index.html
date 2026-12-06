@@ -6,6 +6,16 @@
     {% for image in theme.settings.heroImages %}
     <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
     {% endfor %}
+    <div class="hero-banner-overlay">
+      <div class="hero-banner-inner">
+        <p class="hero-eyebrow">EdgePress · Cloudflare Native CMS</p>
+        <h1>{{ site.title }}</h1>
+        <p class="hero-sub">{{ site.description }}</p>
+        <div class="hero-actions">
+          <a class="btn btn-light" href="#latest">开始阅读</a>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 {% else %}

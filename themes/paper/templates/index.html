@@ -7,6 +7,18 @@
       {% for image in theme.settings.heroImages %}
       <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
       {% endfor %}
+      <div class="p-banner-overlay">
+        <div class="p-banner-inner">
+          <span class="kicker">EdgePress Journal · Vol. {{ site.year }}</span>
+          <h1>{{ site.title }}</h1>
+          <p>{{ site.description }}</p>
+          <div class="meta">
+            <span>{{ site.post_count }} 篇文章</span>
+            <span>{{ site.category_count }} 个分类</span>
+            <span>{{ site.total_views }} 次阅读</span>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </section>
