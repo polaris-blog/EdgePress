@@ -12,7 +12,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ConfigField } from "../components/ConfigField";
 import { useToast } from "../components/useToast";
 import { api, ApiError } from "../lib/api";
-import type { ThemeInfo } from "../lib/types";
+import type { ConfigValue, ThemeInfo } from "../lib/types";
 
 interface ThemesResponse {
   items: ThemeInfo[];
@@ -33,7 +33,7 @@ export default function ThemesPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [configTheme, setConfigTheme] = useState<ThemeInfo | null>(null);
-  const [config, setConfig] = useState<Record<string, string | number | boolean>>({});
+  const [config, setConfig] = useState<Record<string, ConfigValue>>({});
   const [savingConfig, setSavingConfig] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [packageFile, setPackageFile] = useState<File | null>(null);

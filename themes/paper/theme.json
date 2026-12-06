@@ -1,7 +1,7 @@
 {
   "id": "paper",
   "name": "Paper Journal",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "克制的编辑排版主题：米色纸张、衬线标题与编号文章列表。",
   "author": "EdgePress",
   "minVersion": "1.0.0",
@@ -27,11 +27,18 @@
       "type": "boolean",
       "label": "显示作者信息",
       "default": true
+    },
+    "heroImages": {
+      "type": "images",
+      "label": "首页横幅（Hero 图片）",
+      "default": [],
+      "description": "留空时首页显示默认 Hero；配置 1 张则换成静态横幅，2 张以上自动轮播（最多 5 张），建议比例 21:9。"
     }
   },
   "defaults": {
     "accentColor": "#b45309",
-    "showAuthor": true
+    "showAuthor": true,
+    "heroImages": []
   },
   "cssVarMap": {
     "accentColor": "--p-accent"

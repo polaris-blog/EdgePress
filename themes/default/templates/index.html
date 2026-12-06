@@ -1,14 +1,14 @@
 {% extends "templates/layout.html" %}
 {% block content %}
-{% if pagination.page == 1 and site.hero_images %}
-<section class="hero-banner-wrap">
-  <div class="hero-banner" data-hero-carousel data-count="{{ site.hero_images | length }}">
-    {% for image in site.hero_images %}
+{% if pagination.page == 1 and theme.settings.heroImages %}
+<section class="hero-band is-banner">
+  <div class="hero-banner" data-hero-carousel data-count="{{ theme.settings.heroImages | length }}">
+    {% for image in theme.settings.heroImages %}
     <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
     {% endfor %}
   </div>
 </section>
-{% endif %}
+{% else %}
 <section class="hero-band">
   <div class="hero-card{% if pagination.page > 1 %} is-compact{% endif %}">
     <div class="hero-inner">
@@ -23,6 +23,7 @@
     </div>
   </div>
 </section>
+{% endif %}
 
 {% if pagination.page == 1 %}
 <section class="stat-strip">

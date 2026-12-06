@@ -5,13 +5,8 @@ import type { SiteSettings } from "../../../shared/types";
 import { SETTINGS_META } from "../../../shared/settings";
 import { fail, ok, errorMessage } from "../../lib/http";
 import { canManageSite, currentUser } from "../../middleware/auth";
-import {
-  getSettings,
-  saveSettings,
-  bumpContentVersion,
-  sanitizeImageUrl,
-  MAX_HERO_IMAGES,
-} from "../../repositories/settings";
+import { getSettings, saveSettings, bumpContentVersion } from "../../repositories/settings";
+import { sanitizeImageUrl } from "../../../shared/config";
 import { addAuditLog } from "../../repositories/stats";
 import { getPostStats } from "../../repositories/posts";
 import { listCategories, listTags } from "../../repositories/taxonomies";
@@ -92,24 +87,6 @@ settings.put("/", async (c) => {
         continue;
       }
       patch[meta.key] = url;
-    } else if (meta.type === "images") {
-      const list = Array.isArray(value) ? value : [];
-      const urls: string[] = [];
-      for (const item of list) {
-        const raw = String(item ?? "").trim();
-        if (!raw) continue;
-        const url = sanitizeImageUrl(raw);
-        if (!url) {
-          errors.push(`${meta.label} 中的“${raw.slice(0, 60)}”不是合法图片地址。`);
-          break;
-        }
-        urls.push(url);
-      }
-      if (urls.length > MAX_HERO_IMAGES) {
-        errors.push(`${meta.label} 最多 ${MAX_HERO_IMAGES} 张。`);
-        continue;
-      }
-      patch[meta.key] = urls;
     } else if (meta.type === "json") {
       const parsed = linkSchema.safeParse(value);
       if (!parsed.success) {

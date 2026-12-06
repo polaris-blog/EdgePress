@@ -113,17 +113,19 @@ export interface ThemeInfo {
   author: string;
   status: "active" | "inactive";
   settings: Record<string, ThemeSetting>;
-  defaults: Record<string, string | number | boolean>;
-  config: Record<string, string | number | boolean>;
+  defaults: Record<string, ConfigValue>;
+  config: Record<string, ConfigValue>;
   templateKeys: string[];
   filesCount: number;
   updated_at: string;
 }
 
+export type ConfigValue = string | number | boolean | string[];
+
 export interface ThemeSetting {
-  type: "color" | "boolean" | "text" | "number" | "select";
+  type: "color" | "boolean" | "text" | "number" | "select" | "images";
   label?: string;
-  default: string | number | boolean;
+  default: ConfigValue;
   description?: string;
   options?: { label: string; value: string }[];
 }
@@ -149,7 +151,7 @@ export interface PluginInfo {
     filters?: string[];
     minVersion: string;
     settings?: Record<string, ThemeSetting>;
-    defaults?: Record<string, string | number | boolean>;
+    defaults?: Record<string, ConfigValue>;
   } | null;
 }
 
@@ -251,7 +253,6 @@ export interface SiteSettings {
   seo_keywords: string;
   og_image: string;
   site_favicon: string;
-  hero_images: string[];
   cache_enabled: boolean;
   menu_json: { label: string; url: string }[];
   permalink_pattern: string;
@@ -262,7 +263,7 @@ export interface SettingMeta {
   key: keyof SiteSettings;
   label: string;
   group: "general" | "reading" | "comments" | "seo" | "cache";
-  type: "text" | "textarea" | "number" | "boolean" | "json" | "image" | "images";
+  type: "text" | "textarea" | "number" | "boolean" | "json" | "image";
   hint?: string;
 }
 

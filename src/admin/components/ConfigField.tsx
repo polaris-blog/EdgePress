@@ -1,5 +1,6 @@
 import { Input, Select, SensitiveInput, Switch } from "@cloudflare/kumo";
-import type { ThemeSetting } from "../lib/types";
+import type { ConfigValue, ThemeSetting } from "../lib/types";
+import { ImageListField } from "./ImageField";
 
 /**
  * One control per declared setting. Shared by the theme config dialog and the
@@ -18,11 +19,22 @@ export function ConfigField({
 }: {
   settingKey: string;
   setting: ThemeSetting;
-  value: string | number | boolean;
-  onChange: (value: string | number | boolean) => void;
+  value: ConfigValue;
+  onChange: (value: ConfigValue) => void;
   secret?: boolean;
 }) {
   const label = setting.label ?? settingKey;
+  if (setting.type === "images") {
+    const list = Array.isArray(value) ? value.map((item) => String(item ?? "")) : [];
+    return (
+      <ImageListField
+        label={label}
+        description={setting.description}
+        value={list}
+        onValue={(next) => onChange(next)}
+      />
+    );
+  }
   if (setting.type === "boolean") {
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-kumo-line px-3 py-2.5">

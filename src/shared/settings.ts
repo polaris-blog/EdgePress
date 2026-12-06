@@ -17,7 +17,6 @@ export const SETTINGS_DEFAULTS: SiteSettings = {
   seo_keywords: "EdgePress, Cloudflare, Workers, Blog",
   og_image: "",
   site_favicon: "",
-  hero_images: [],
   cache_enabled: true,
   permalink_pattern: "/post/{slug}",
   content_version: "1",
@@ -33,7 +32,7 @@ export const SETTINGS_META: {
   key: keyof SiteSettings;
   label: string;
   group: "general" | "reading" | "comments" | "seo" | "cache";
-  type: "text" | "textarea" | "number" | "boolean" | "json" | "image" | "images";
+  type: "text" | "textarea" | "number" | "boolean" | "json" | "image";
   hint?: string;
 }[] = [
   { key: "site_title", label: "站点名称", group: "general", type: "text" },
@@ -47,14 +46,7 @@ export const SETTINGS_META: {
     label: "站点图标",
     group: "general",
     type: "image",
-    hint: "浏览器标签页、收藏卡片与主题头部使用。留空使用 /favicon.svg，建议 512×512 的 PNG/SVG。",
-  },
-  {
-    key: "hero_images",
-    label: "首页横幅图片",
-    group: "general",
-    type: "images",
-    hint: "1 张时显示为静态横幅，2 张以上自动轮播（最多 5 张）。建议宽高比 21:9。",
+    hint: "浏览器标签页、收藏卡片与主题头部使用。留空使用 /favicon.svg，建议 512×512 的 PNG/SVG。首页横幅在「主题 → 配置」中设置。",
   },
   { key: "posts_per_page", label: "每页文章数", group: "reading", type: "number" },
   { key: "permalink_pattern", label: "永久链接结构", group: "reading", type: "text", hint: "必须形如 /post/{slug}，前缀可自定义但需避开系统路径。" },

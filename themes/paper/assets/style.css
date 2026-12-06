@@ -128,7 +128,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* ------------------------------ home banner --------------------------- */
-.p-banner-wrap { padding: 14px 0 0; }
+/* Replaces the text hero when the theme has hero images configured. */
+.p-banner-wrap { padding: 16px 0 6px; }
 .p-banner {
   position: relative;
   overflow: hidden;

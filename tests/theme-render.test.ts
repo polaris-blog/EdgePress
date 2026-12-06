@@ -26,6 +26,7 @@ function loadTheme(id: "default" | "paper"): ThemePackage {
 }
 
 function homeContext(overrides: { heroImages?: string[]; favicon?: string } = {}) {
+  const heroImages = overrides.heroImages ?? [];
   return {
     site: {
       title: "EdgePress Test",
@@ -45,7 +46,6 @@ function homeContext(overrides: { heroImages?: string[]; favicon?: string } = {}
       total_views: 10,
       initialized: true,
       favicon: overrides.favicon ?? "",
-      hero_images: overrides.heroImages ?? [],
     },
     meta: {
       title: "EdgePress Test",
@@ -62,8 +62,9 @@ function homeContext(overrides: { heroImages?: string[]; favicon?: string } = {}
       id: "default",
       name: "Default",
       version: "1.0.0",
-      settings: {},
-      config: {},
+      // The home banner lives in the theme config, not in site settings.
+      settings: { heroImages },
+      config: { heroImages },
       vars: "",
       styleUrl: "/theme.css",
     },
@@ -81,13 +82,14 @@ function homeContext(overrides: { heroImages?: string[]; favicon?: string } = {}
 }
 
 describe("built-in theme rendering", () => {
-  it("renders the default home page without a banner when no hero image is set", () => {
+  it("renders the hero card when the theme has no banner images", () => {
     const html = renderThemeTemplate(loadTheme("default"), "index", homeContext());
     expect(html).toContain("EdgePress Test");
+    expect(html).toContain("hero-card");
     expect(html).not.toContain("data-hero-carousel");
   });
 
-  it("renders one static banner for a single hero image", () => {
+  it("replaces the hero with a static banner for a single image", () => {
     const html = renderThemeTemplate(
       loadTheme("default"),
       "index",
@@ -95,10 +97,11 @@ describe("built-in theme rendering", () => {
     );
     expect(html).toContain('data-hero-carousel data-count="1"');
     expect(html).toContain("https://cdn.example.com/a.jpg");
+    expect(html).not.toContain("hero-card");
     expect(html).not.toContain("hero-dots");
   });
 
-  it("marks a multi-image banner as a carousel", () => {
+  it("turns the banner into a carousel for multiple images", () => {
     const html = renderThemeTemplate(
       loadTheme("default"),
       "index",
@@ -106,6 +109,7 @@ describe("built-in theme rendering", () => {
     );
     expect(html).toContain('data-count="3"');
     expect(html.match(/data-hero-slide/g)).toHaveLength(3);
+    expect(html).not.toContain("hero-card");
   });
 
   it("uses the configured favicon and falls back to the built-in one", () => {
@@ -116,11 +120,12 @@ describe("built-in theme rendering", () => {
     expect(fallback).toContain('rel="icon" href="/favicon.svg"');
   });
 
-  it("renders the paper theme with a mobile navigation toggle and banner", () => {
+  it("replaces the paper hero with a banner and keeps the mobile nav", () => {
     const html = renderThemeTemplate(loadTheme("paper"), "index", homeContext({ heroImages: ["/media/paper.jpg"] }));
     expect(html).toContain("p-mobile-nav");
     expect(html).toContain("data-nav-toggle");
     expect(html).toContain("data-hero-carousel");
     expect(html).toContain("/media/paper.jpg");
+    expect(html).not.toContain('class="p-hero"');
   });
 });

@@ -2077,11 +2077,14 @@ html.theme-transition .theme-toggle svg {
 }
 
 /* ------------------------------ home banner --------------------------- */
-/* One image renders as a static banner; two or more become a carousel that
-   site.js activates (dots + autoplay). Nothing rotates without JS. */
-.hero-banner-wrap {
-  padding: 16px 8px 0;
-  background: var(--ep-ink);
+/* The banner replaces the hero card when the theme has hero images. One image
+   renders as a static banner; two or more become a carousel that site.js
+   activates (dots + autoplay). Nothing rotates without JS. */
+.hero-band.is-banner {
+  padding: 8px;
+}
+.hero-band.is-banner::after {
+  display: none;
 }
 .hero-banner {
   position: relative;
@@ -2139,8 +2142,8 @@ html.theme-transition .theme-toggle svg {
   outline-offset: 2px;
 }
 @media (max-width: 760px) {
-  .hero-banner-wrap {
-    padding: 10px 8px 0;
+  .hero-band.is-banner {
+    padding: 8px;
   }
   .hero-banner {
     aspect-ratio: 16 / 9;

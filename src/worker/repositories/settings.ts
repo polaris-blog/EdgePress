@@ -1,4 +1,5 @@
 import { SETTINGS_DEFAULTS } from "../../shared/settings";
+import { sanitizeImageUrl } from "../../shared/config";
 import type { SiteSettings } from "../../shared/types";
 import type { Env } from "../types";
 import { all, first } from "../lib/db";
@@ -7,19 +8,6 @@ import { cacheDelete, cacheGet, cachePut, clearMemoryCache } from "../services/c
 
 const CACHE_KEY = "settings:v1";
 const CACHE_TTL = 300;
-export const MAX_HERO_IMAGES = 5;
-
-/**
- * Absolute http(s) URL or a same-origin path. `//host` is protocol-relative and
- * would leave the site, so it is rejected like any other scheme.
- */
-export function sanitizeImageUrl(value: string): string | null {
-  const url = value.trim().slice(0, 500);
-  if (!url) return null;
-  if (/^https?:\/\/[^\s]+$/i.test(url)) return url;
-  if (url.startsWith("/") && !url.startsWith("//")) return url;
-  return null;
-}
 
 /** Coalesces concurrent cold-start reads so one isolate reads KV/D1 once. */
 let inflight: Promise<SiteSettings> | null = null;
@@ -42,14 +30,9 @@ function normalize(record: Record<string, unknown>): SiteSettings {
   }
   settings.posts_per_page = Math.min(50, Math.max(1, Number(settings.posts_per_page) || 8));
   settings.content_version = String(settings.content_version ?? "1");
-  // Image paths come from the settings table and from backups: keep only
+  // The icon comes from the settings table and from backups: keep only
   // strings the theme can safely put into an attribute.
   settings.site_favicon = sanitizeImageUrl(String(settings.site_favicon ?? "")) ?? "";
-  const heroes = Array.isArray(settings.hero_images) ? settings.hero_images : [];
-  settings.hero_images = heroes
-    .map((item) => sanitizeImageUrl(typeof item === "string" ? item : ""))
-    .filter((item): item is string => Boolean(item))
-    .slice(0, MAX_HERO_IMAGES);
   return settings as unknown as SiteSettings;
 }
 

@@ -18,12 +18,12 @@ import {
   Images,
   Lightning,
   PaintBrush,
-  Plus,
   ShieldCheck,
   Trash,
   UploadSimple,
 } from "@phosphor-icons/react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { SingleImageField } from "../components/ImageField";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorState } from "../components/TableState";
 import { useToast } from "../components/useToast";
@@ -527,156 +527,6 @@ export default function SettingsPage() {
   );
 }
 
-const MAX_HERO_IMAGES = 5;
-
-async function uploadImage(file: File): Promise<string> {
-  const form = new FormData();
-  form.set("file", file);
-  form.set("alt", file.name);
-  const result = await api<{ url: string }>("/admin/media/upload", { method: "POST", form });
-  return result.url;
-}
-
-/** Upload button shared by the icon/banner fields; errors surface as toasts. */
-function UploadButton({ label, onUploaded }: { label: string; onUploaded: (url: string) => void }) {
-  const toast = useToast();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <>
-      <Button size="sm" variant="secondary" loading={busy} onClick={() => inputRef.current?.click()}>
-        {label}
-      </Button>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-        className="hidden"
-        onChange={async (event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (!file) return;
-          setBusy(true);
-          try {
-            onUploaded(await uploadImage(file));
-          } catch (cause) {
-            toast(cause instanceof ApiError ? cause.message : "上传失败", "error");
-          } finally {
-            setBusy(false);
-          }
-        }}
-      />
-    </>
-  );
-}
-
-function ImageSettingField({
-  meta,
-  value,
-  onValue,
-}: {
-  meta: SettingMeta;
-  value: unknown;
-  onValue: (value: unknown) => void;
-}) {
-  const url = String(value ?? "");
-  return (
-    <div className="rounded-lg border border-kumo-line px-4 py-3 lg:col-span-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-kumo-default">{meta.label}</p>
-          {meta.hint && <p className="mt-0.5 text-[11px] leading-relaxed text-kumo-subtle">{meta.hint}</p>}
-        </div>
-        <UploadButton label="上传图片" onUploaded={onValue} />
-      </div>
-      <div className="mt-3 flex items-center gap-3">
-        <span className="grid h-12 w-12 flex-none place-items-center overflow-hidden rounded-lg border border-kumo-line bg-kumo-tint">
-          {url ? (
-            <img src={url} alt="" className="h-full w-full object-contain" />
-          ) : (
-            <Images size={18} className="text-kumo-subtle" />
-          )}
-        </span>
-        <Input
-          aria-label={meta.label}
-          value={url}
-          placeholder="/media/… 或 https://…"
-          onChange={(event) => onValue(event.target.value)}
-          className="min-w-0 flex-1"
-        />
-      </div>
-    </div>
-  );
-}
-
-function ImageListSettingField({
-  meta,
-  value,
-  onValue,
-}: {
-  meta: SettingMeta;
-  value: unknown;
-  onValue: (value: unknown) => void;
-}) {
-  const list = (Array.isArray(value) ? value : []).map((item) => String(item ?? ""));
-  const update = (next: string[]) => onValue(next.slice(0, MAX_HERO_IMAGES));
-  return (
-    <div className="rounded-lg border border-kumo-line px-4 py-3 lg:col-span-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-kumo-default">{meta.label}</p>
-          {meta.hint && <p className="mt-0.5 text-[11px] leading-relaxed text-kumo-subtle">{meta.hint}</p>}
-        </div>
-        <Badge variant="neutral">
-          {list.filter(Boolean).length} / {MAX_HERO_IMAGES}
-        </Badge>
-      </div>
-      <div className="mt-3 flex flex-col gap-2">
-        {list.map((url, index) => (
-          <div key={index} className="flex flex-wrap items-center gap-2">
-            <span className="grid h-10 w-16 flex-none place-items-center overflow-hidden rounded border border-kumo-line bg-kumo-tint">
-              {url ? (
-                <img src={url} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <Images size={16} className="text-kumo-subtle" />
-              )}
-            </span>
-            <Input
-              aria-label={`第 ${index + 1} 张横幅图片`}
-              value={url}
-              placeholder="/media/… 或 https://…"
-              onChange={(event) =>
-                update(list.map((item, itemIndex) => (itemIndex === index ? event.target.value : item)))
-              }
-              className="min-w-0 flex-1"
-            />
-            <UploadButton
-              label="替换"
-              onUploaded={(next) =>
-                update(list.map((item, itemIndex) => (itemIndex === index ? next : item)))
-              }
-            />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Trash size={14} />}
-              aria-label={`移除第 ${index + 1} 张横幅图片`}
-              onClick={() => update(list.filter((_, itemIndex) => itemIndex !== index))}
-            />
-          </div>
-        ))}
-        {list.length < MAX_HERO_IMAGES && (
-          <div>
-            <Button size="sm" variant="secondary" icon={<Plus size={14} />} onClick={() => update([...list, ""])}>
-              添加图片
-            </Button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function SettingField({
   meta,
   value,
@@ -693,10 +543,16 @@ function SettingField({
   onJsonText: (value: string) => void;
 }) {
   if (meta.type === "image") {
-    return <ImageSettingField meta={meta} value={value} onValue={onValue} />;
-  }
-  if (meta.type === "images") {
-    return <ImageListSettingField meta={meta} value={value} onValue={onValue} />;
+    return (
+      <div className="lg:col-span-2">
+        <SingleImageField
+          label={meta.label}
+          description={meta.hint}
+          value={String(value ?? "")}
+          onValue={(next) => onValue(next)}
+        />
+      </div>
+    );
   }
   if (meta.type === "boolean") {
     return (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_HERO_IMAGES, sanitizeImageUrl } from "../src/worker/repositories/settings";
+import { MAX_IMAGE_LIST, sanitizeImageUrl } from "../src/shared/config";
 
 describe("sanitizeImageUrl", () => {
   it("accepts absolute http(s) URLs and same-origin paths", () => {
@@ -22,7 +22,7 @@ describe("sanitizeImageUrl", () => {
     expect(sanitizeImageUrl(long)?.length).toBe(500);
   });
 
-  it("documents the hero image budget used by the settings route", () => {
-    expect(MAX_HERO_IMAGES).toBe(5);
+  it("documents the image list budget used by theme settings", () => {
+    expect(MAX_IMAGE_LIST).toBe(5);
   });
 });

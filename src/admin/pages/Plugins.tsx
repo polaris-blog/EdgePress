@@ -25,15 +25,15 @@ import { ConfigField } from "../components/ConfigField";
 import { useToast } from "../components/useToast";
 import { api, ApiError } from "../lib/api";
 import { formatDateTime, relativeTime } from "../lib/format";
-import type { PluginInfo, PluginLog, ThemeSetting } from "../lib/types";
+import type { ConfigValue, PluginInfo, PluginLog, ThemeSetting } from "../lib/types";
 
-type ConfigValue = string | number | boolean;
 type ConfigValues = Record<string, ConfigValue>;
 
 /** Keys that look like credentials are masked in the derived fallback form. */
 const SECRET_KEY = /token|secret|password|apikey|api_key|credential/i;
 
 function derivedSetting(key: string, value: ConfigValue): ThemeSetting {
+  if (Array.isArray(value)) return { type: "images", label: key, default: value };
   const type = typeof value === "boolean" ? "boolean" : typeof value === "number" ? "number" : "text";
   return { type, label: key, default: value };
 }

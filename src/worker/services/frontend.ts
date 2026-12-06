@@ -170,7 +170,6 @@ async function baseContext(c: Ctx, options: BaseOptions) {
         footer_text: settings.site_footer_text,
         footer_note: "Cloudflare Workers · D1 · KV",
         favicon: settings.site_favicon ? assetUrl(settings.site_favicon) : "",
-        hero_images: settings.hero_images.map(assetUrl),
         year,
         menu,
         post_count: totals.posts,

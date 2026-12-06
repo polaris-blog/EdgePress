@@ -10,6 +10,7 @@ import {
   seedThemes,
   updateThemeConfig,
 } from "../../repositories/themes";
+import type { ConfigValues } from "../../../shared/config";
 import { bumpContentVersion } from "../../repositories/settings";
 import { addAuditLog } from "../../repositories/stats";
 import { clearMemoryCache } from "../../services/cache";
@@ -90,7 +91,9 @@ themes.put("/:id/config", async (c) => {
   } catch {
     return fail(c, "配置必须是 JSON 对象。", 400);
   }
-  const body = raw as { config?: Record<string, string | number | boolean> };
+  // Values may include image lists (heroImages), so the whole ConfigValue union
+  // is accepted; updateThemeConfig() coerces each value against the schema.
+  const body = raw as { config?: ConfigValues };
   if (!body || typeof body.config !== "object" || body.config === null) {
     return fail(c, "缺少 config 字段。", 422);
   }

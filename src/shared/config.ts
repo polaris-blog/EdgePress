@@ -7,28 +7,44 @@
  * cannot render (or the reverse).
  */
 
-export type ConfigSettingType = "color" | "boolean" | "text" | "number" | "select";
+export type ConfigSettingType = "color" | "boolean" | "text" | "number" | "select" | "images";
+
+export type ConfigValue = string | number | boolean | string[];
 
 export interface ConfigSetting {
   type: ConfigSettingType;
   label?: string;
-  default: string | number | boolean;
+  default: ConfigValue;
   description?: string;
   options?: { label: string; value: string }[];
 }
 
-export type ConfigValues = Record<string, string | number | boolean>;
+export type ConfigValues = Record<string, ConfigValue>;
 
-export const CONFIG_SETTING_TYPES: ConfigSettingType[] = ["color", "boolean", "text", "number", "select"];
+export const CONFIG_SETTING_TYPES: ConfigSettingType[] = ["color", "boolean", "text", "number", "select", "images"];
 export const MAX_CONFIG_SETTINGS = 20;
 export const MAX_CONFIG_TEXT = 500;
+/** Image lists (hero banners) are capped so a theme cannot bloat page weight. */
+export const MAX_IMAGE_LIST = 5;
 
 export function isConfigSettingType(value: unknown): value is ConfigSettingType {
   return typeof value === "string" && (CONFIG_SETTING_TYPES as string[]).includes(value);
 }
 
+/**
+ * Absolute http(s) URL or a same-origin path. `//host` is protocol-relative and
+ * would leave the site, so it is rejected like any other scheme.
+ */
+export function sanitizeImageUrl(value: string): string | null {
+  const url = value.trim().slice(0, 500);
+  if (!url) return null;
+  if (/^https?:\/\/[^\s]+$/i.test(url)) return url;
+  if (url.startsWith("/") && !url.startsWith("//")) return url;
+  return null;
+}
+
 /** Value accepted by a schema entry, or undefined when it must be ignored. */
-export function coerceSettingValue(setting: ConfigSetting, value: unknown): string | number | boolean | undefined {
+export function coerceSettingValue(setting: ConfigSetting, value: unknown): ConfigValue | undefined {
   if (value === undefined || value === null) return undefined;
   switch (setting.type) {
     case "boolean":
@@ -43,6 +59,13 @@ export function coerceSettingValue(setting: ConfigSetting, value: unknown): stri
       return typeof value === "string" && setting.options?.some((option) => option.value === value)
         ? value
         : undefined;
+    case "images": {
+      if (!Array.isArray(value)) return undefined;
+      return value
+        .map((item) => sanitizeImageUrl(typeof item === "string" ? item : ""))
+        .filter((item): item is string => Boolean(item))
+        .slice(0, MAX_IMAGE_LIST);
+    }
     default:
       return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
         ? String(value).slice(0, MAX_CONFIG_TEXT)
@@ -57,7 +80,10 @@ export function coerceSettingValue(setting: ConfigSetting, value: unknown): stri
 export function resolveConfig(schema: Record<string, ConfigSetting> | undefined, values: unknown): ConfigValues {
   const resolved: ConfigValues = {};
   const entries = Object.entries(schema ?? {});
-  for (const [key, setting] of entries) resolved[key] = setting.default;
+  // Copy array defaults so callers cannot mutate the schema or a cached package.
+  for (const [key, setting] of entries) {
+    resolved[key] = Array.isArray(setting.default) ? [...setting.default] : setting.default;
+  }
   if (!values || typeof values !== "object" || Array.isArray(values)) return resolved;
   const input = values as Record<string, unknown>;
   for (const [key, setting] of entries) {
@@ -108,14 +134,17 @@ export function validateConfigSchema(input: unknown): ConfigSchemaResult {
     const validDefault =
       (type === "boolean" && typeof fallback === "boolean") ||
       (type === "number" && typeof fallback === "number" && Number.isFinite(fallback)) ||
-      (["color", "text", "select"].includes(type) && typeof fallback === "string");
+      (["color", "text", "select"].includes(type) && typeof fallback === "string") ||
+      (type === "images" && Array.isArray(fallback) && fallback.every((item) => typeof item === "string"));
     if (!validDefault) {
       errors.push(`设置项 ${key} 缺少与类型匹配的默认值。`);
       continue;
     }
     const setting: ConfigSetting = {
       type,
-      default: fallback as string | number | boolean,
+      default: (type === "images"
+        ? (fallback as string[]).map((item) => sanitizeImageUrl(item)).filter(Boolean).slice(0, MAX_IMAGE_LIST)
+        : fallback) as ConfigValue,
       label: typeof record.label === "string" ? record.label.slice(0, 60) : undefined,
       description: typeof record.description === "string" ? record.description.slice(0, 200) : undefined,
     };

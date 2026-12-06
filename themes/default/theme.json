@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "EdgePress Default",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Cloudflare 官网式前台：Kumo Token、深色导航、橙色圆角主视觉与卡片式内容。",
   "author": "EdgePress",
   "minVersion": "1.0.0",
@@ -32,12 +32,19 @@
       "type": "boolean",
       "label": "显示作者信息",
       "default": true
+    },
+    "heroImages": {
+      "type": "images",
+      "label": "首页横幅（Hero 图片）",
+      "default": [],
+      "description": "留空时首页显示默认 Hero；配置 1 张则换成静态横幅，2 张以上自动轮播（最多 5 张），建议比例 21:9。"
     }
   },
   "defaults": {
     "primaryColor": "#f6821f",
     "primaryStrong": "#c2560b",
-    "showAuthor": true
+    "showAuthor": true,
+    "heroImages": []
   },
   "cssVarMap": {
     "primaryColor": "--ep-orange",

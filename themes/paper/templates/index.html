@@ -1,14 +1,16 @@
 {% extends "templates/layout.html" %}
 {% block content %}
-{% if pagination.page == 1 and site.hero_images %}
+{% if pagination.page == 1 and theme.settings.heroImages %}
 <section class="p-banner-wrap">
-  <div class="p-banner" data-hero-carousel data-count="{{ site.hero_images | length }}">
-    {% for image in site.hero_images %}
-    <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
-    {% endfor %}
+  <div class="container">
+    <div class="p-banner" data-hero-carousel data-count="{{ theme.settings.heroImages | length }}">
+      {% for image in theme.settings.heroImages %}
+      <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
+      {% endfor %}
+    </div>
   </div>
 </section>
-{% endif %}
+{% else %}
 <section class="p-hero">
   <div class="container">
     <span class="kicker">EdgePress Journal · Vol. {{ site.year }}</span>
@@ -21,6 +23,7 @@
     </div>
   </div>
 </section>
+{% endif %}
 
 <section class="p-section">
   <div class="container">
