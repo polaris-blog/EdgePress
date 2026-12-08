@@ -323,9 +323,12 @@ function cacheKey(c: Ctx, variant: string): string | null {
  */
 const BROWSER_MAX_AGE = 60;
 
-function browserCacheHeader(ttlSeconds: number, browserMaxAge: number): string {
-  const swr = Math.max(60, Math.round(ttlSeconds / 2));
-  return `public, max-age=${browserMaxAge}, s-maxage=${ttlSeconds}, stale-while-revalidate=${swr}`;
+function browserCacheHeader(ttlSeconds: number, browserMaxAge: number, immutable = false): string {
+  // Cap the revalidation window: a year-long TTL would otherwise emit an
+  // absurd `stale-while-revalidate` value.
+  const swr = Math.min(600, Math.max(60, Math.round(ttlSeconds / 2)));
+  const suffix = immutable ? ", immutable" : "";
+  return `public, max-age=${browserMaxAge}, s-maxage=${ttlSeconds}, stale-while-revalidate=${swr}${suffix}`;
 }
 
 interface CacheOptions {
@@ -333,6 +336,8 @@ interface CacheOptions {
   statuses?: readonly number[];
   /** Browser-side TTL; defaults to a minute so publishing stays visible. */
   browserMaxAge?: number;
+  /** For content-addressed URLs only (e.g. `/theme.css?v=<hash>`). */
+  immutable?: boolean;
 }
 
 async function withEdgeCache(
@@ -358,7 +363,7 @@ async function withEdgeCache(
     if (hit) {
       const response = new Response(hit.body, hit);
       response.headers.set("x-edgepress-cache", "HIT");
-      response.headers.set("cache-control", browserCacheHeader(ttlSeconds, browserMaxAge));
+      response.headers.set("cache-control", browserCacheHeader(ttlSeconds, browserMaxAge, options.immutable));
       return response;
     }
   } catch {
@@ -375,7 +380,7 @@ async function withEdgeCache(
     } catch {
       // ignore
     }
-    response.headers.set("cache-control", browserCacheHeader(ttlSeconds, browserMaxAge));
+    response.headers.set("cache-control", browserCacheHeader(ttlSeconds, browserMaxAge, options.immutable));
   }
   return response;
 }
@@ -480,7 +485,10 @@ async function buildPostResponse(
       mainEntityOfPage: /^https?:\/\//i.test(canonical)
         ? canonical
         : absoluteUrl((settings.site_url || origin).replace(/\/$/, ""), publicUrl),
-      wordCount: post.content_html.replace(/<[^>]+>/g, "").length,
+      // `wordCount` required stripping every tag from the whole article on each
+      // render; `timeRequired` (ISO 8601 duration) comes from the stored reading
+      // time and is what schema.org consumers actually use.
+      timeRequired: `PT${Math.max(1, post.reading_time)}M`,
     },
   });
   const context = {
@@ -795,16 +803,26 @@ export async function renderNotFound(c: Ctx): Promise<Response> {
 
 export async function renderThemeCss(c: Ctx): Promise<Response> {
   const { theme } = await siteBundle(c.env);
-  return withEdgeCache(c, `${theme.pkg.id}-${theme.version}-${theme.styleUrl}`, 3600, async () => {
-    const body = `${theme.css}\n${theme.vars}\n${themeSpecificExtra(theme)}`;
-    return new Response(body, {
-      headers: {
-        "content-type": "text/css; charset=utf-8",
-        "cache-control": "public, max-age=3600",
-        "x-edgepress-theme": theme.pkg.id,
-      },
-    });
-  }, { browserMaxAge: 3600 });
+  // `theme.styleUrl` carries `?v=<theme version + config hash>`, so the URL
+  // changes whenever the CSS could change: it is safe to cache for a year
+  // (browser and edge) and skip revalidation entirely.
+  const ONE_YEAR = 31_536_000;
+  return withEdgeCache(
+    c,
+    `${theme.pkg.id}-${theme.version}-${theme.styleUrl}`,
+    ONE_YEAR,
+    async () => {
+      const body = `${theme.css}\n${theme.vars}\n${themeSpecificExtra(theme)}`;
+      return new Response(body, {
+        headers: {
+          "content-type": "text/css; charset=utf-8",
+          "cache-control": `public, max-age=${ONE_YEAR}, immutable`,
+          "x-edgepress-theme": theme.pkg.id,
+        },
+      });
+    },
+    { browserMaxAge: ONE_YEAR, immutable: true },
+  );
 }
 
 function themeSpecificExtra(theme: ThemeRuntime): string {

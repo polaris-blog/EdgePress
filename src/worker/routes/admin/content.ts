@@ -128,6 +128,8 @@ content.get("/posts", async (c) => {
     status,
     categoryId,
     authorId: !canManageAllContent(user) ? user.id : undefined,
+    // The table only renders title/status/category/author, not tags.
+    withTags: false,
   });
   // Public URL follows the configured permalink pattern, so the admin UI must
   // not hard-code /post/{slug}.

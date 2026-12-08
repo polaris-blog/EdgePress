@@ -36,7 +36,14 @@ dashboard.get("/", async (c) => {
       getVisitStats(env),
       getMediaStats(env),
       getPluginStats(env),
-      listPostsAdmin(env, { type: "post", page: 1, perPage: 5, authorId: canModerate ? undefined : user.id }),
+      // The dashboard list shows title/time/status only, so skip the tag query.
+      listPostsAdmin(env, {
+        type: "post",
+        page: 1,
+        perPage: 5,
+        authorId: canModerate ? undefined : user.id,
+        withTags: false,
+      }),
       canModerate ? getPendingComments(env, 4) : Promise.resolve([]),
       getMigrationStatus(env),
       getActiveTheme(env),

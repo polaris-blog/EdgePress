@@ -62,6 +62,11 @@ export interface PostQuery {
   page?: number;
   perPage?: number;
   authorId?: number;
+  /**
+   * Attach tags with an extra query (default true). Admin tables and the
+   * dashboard never read them, so they pass `false` to save one round-trip.
+   */
+  withTags?: boolean;
 }
 
 export async function listPostsAdmin(env: Env, query: PostQuery): Promise<Paginated<PostSummary>> {
@@ -101,8 +106,12 @@ export async function listPostsAdmin(env: Env, query: PostQuery): Promise<Pagina
       pageOffset(page, perPage),
     ),
   );
+  const items =
+    query.withTags === false
+      ? rows.map((row) => ({ ...row, tags: [] }))
+      : await attachTags(env, rows);
   return {
-    items: await attachTags(env, rows),
+    items,
     page,
     perPage,
     total,
@@ -540,34 +549,34 @@ export async function getAdjacentPosts(env: Env, post: PostRecord) {
   };
 }
 
+/**
+ * Related posts in a single query: matches by category/tag first, then the
+ * newest remaining posts as filler. The previous implementation needed a second
+ * query whenever fewer than `limit` matches existed (the common case on small
+ * sites), costing an extra D1 round-trip per uncached article page.
+ */
+export const RELATED_POSTS_SQL = `${LIST_SELECT}
+  WHERE p.type = 'post' AND ${PUBLIC_CONDITION} AND p.id <> ?
+  ORDER BY
+    CASE WHEN p.category_id = ? OR p.id IN (
+      SELECT pt.post_id FROM post_tags pt
+      WHERE pt.tag_id IN (SELECT tag_id FROM post_tags WHERE post_id = ?)
+    ) THEN 0 ELSE 1 END,
+    p.published_at DESC
+  LIMIT ?`;
+
 export async function getRelatedPosts(env: Env, post: PostRecord, limit = 3): Promise<PostSummary[]> {
   const now = nowIso();
   const rows = await all<PostSummary>(
     env.DB,
-    // No GROUP BY: LIST_SELECT only joins 1:1 tables and `IN` cannot duplicate
-    // rows, so grouping would just build a temporary B-tree.
-    `${LIST_SELECT} WHERE p.type = 'post' AND ${PUBLIC_CONDITION} AND p.id <> ?
-     AND (p.category_id = ? OR p.id IN (SELECT pt.post_id FROM post_tags pt WHERE pt.tag_id IN
-       (SELECT tag_id FROM post_tags WHERE post_id = ?)))
-     ORDER BY p.published_at DESC LIMIT ?`,
+    RELATED_POSTS_SQL,
     now,
     post.id,
     post.category_id ?? -1,
     post.id,
     limit,
   );
-  if (rows.length >= limit) return attachTags(env, rows);
-  const fill = await all<PostSummary>(
-    env.DB,
-    `${LIST_SELECT} WHERE p.type = 'post' AND ${PUBLIC_CONDITION} AND p.id <> ?
-     AND p.id NOT IN (${rows.length ? placeholders(rows.length) : "0"})
-     ORDER BY p.published_at DESC LIMIT ?`,
-    now,
-    post.id,
-    ...rows.map((row) => row.id),
-    limit - rows.length,
-  );
-  return attachTags(env, [...rows, ...fill]);
+  return attachTags(env, rows);
 }
 
 export async function searchPublished(env: Env, query: string, pageParam = 1, perPageParam = 10): Promise<Paginated<PostSummary & { highlight?: string }>> {

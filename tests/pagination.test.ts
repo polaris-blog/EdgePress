@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PAGE, normalizePage, pageOffset } from "../src/worker/lib/pagination";
-import { listPublished, searchPublished } from "../src/worker/repositories/posts";
+import { listPostsAdmin, listPublished, searchPublished } from "../src/worker/repositories/posts";
 import type { Env } from "../src/worker/types";
 
 interface BoundCall {
@@ -99,6 +99,20 @@ describe("listPublished pagination", () => {
     await listPublished(env, { page: 1, perPage: 8 });
     // Count + page query arrive in one batch (one round-trip). With no rows the
     // tag lookup is skipped; the old code paid a separate round-trip for COUNT.
+    expect(roundTrips()).toBe(1);
+  });
+});
+
+describe("listPostsAdmin", () => {
+  it("skips the tag query when the caller does not render tags", async () => {
+    const { db, roundTrips } = fakeDb(() => ({
+      rows: [{ id: 1, title: "Post", slug: "post" }],
+      row: { n: 1 },
+    }));
+    const env = { DB: db } as unknown as Env;
+    const result = await listPostsAdmin(env, { type: "post", page: 1, perPage: 20, withTags: false });
+    expect(result.items[0]?.tags).toEqual([]);
+    // One batch (count + rows) and no tag lookup.
     expect(roundTrips()).toBe(1);
   });
 });

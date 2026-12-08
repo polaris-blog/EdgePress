@@ -39,7 +39,8 @@ export function securityHeaders(): MiddlewareHandler<AppBindings> {
       headers.set("cross-origin-opener-policy", "same-origin");
       headers.set("cross-origin-resource-policy", "same-origin");
     }
-    if (new URL(c.req.url).protocol === "https:") {
+    // Every request runs this middleware: a prefix check beats parsing the URL.
+    if (c.req.url.startsWith("https://")) {
       headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
     }
   };
