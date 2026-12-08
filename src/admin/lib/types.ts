@@ -253,6 +253,7 @@ export interface SiteSettings {
   seo_keywords: string;
   og_image: string;
   site_favicon: string;
+  stats_enabled: boolean;
   cache_enabled: boolean;
   menu_json: { label: string; url: string }[];
   permalink_pattern: string;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   Badge,
+  Banner,
   Button,
   Dialog,
   DropdownMenu,
@@ -24,6 +25,7 @@ import {
   FloppyDisk,
   Image as ImageIcon,
   Trash,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { marked } from "marked";
 import { PageHeader } from "../components/PageHeader";
@@ -91,6 +93,15 @@ const STATUS_ITEMS: Record<string, string> = {
   published: "已发布",
   scheduled: "定时发布",
 };
+
+/**
+ * Autosave uploads the whole body every 2.5s; on very long articles that is
+ * wasted bandwidth and Worker CPU. Past the limit the editor switches to manual
+ * saving and says so, instead of silently hammering the API.
+ */
+const AUTOSAVE_MAX_CHARS = 120_000;
+/** Advisory threshold: server-side Markdown rendering grows with body size. */
+const LARGE_DOC_CHARS = 30_000;
 
 const PREVIEW_CSS = `
   body { font-family: ui-sans-serif, -apple-system, "PingFang SC", sans-serif; font-size: 15px; line-height: 1.75; color: #1f2328; padding: 24px 30px; margin: 0; }
@@ -282,6 +293,7 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
   // Autosave for existing drafts / published posts, 2.5s after the last edit.
   useEffect(() => {
     if (!id || !dirty || saving || form.status === "scheduled") return;
+    if (form.content_md.length > AUTOSAVE_MAX_CHARS) return;
     const timer = setTimeout(() => {
       if (!dirtyRef.current || savingRef.current) return;
       void save(undefined, true);
@@ -426,6 +438,19 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
           </>
         }
       />
+
+      {form.content_md.length > LARGE_DOC_CHARS && (
+        <Banner
+          variant="alert"
+          icon={<WarningCircle size={18} />}
+          title={`正文 ${formatNumber(form.content_md.length)} 字符，属于超长文章`}
+          description={
+            form.content_md.length > AUTOSAVE_MAX_CHARS
+              ? "自动保存已关闭（避免每 2.5 秒上传整篇正文），请使用「保存」按钮手动保存。发布时服务端需要完整渲染 Markdown，免费计划可能超出 CPU 配额。"
+              : "保存/发布会完整渲染 Markdown（免费计划 10ms CPU 上限，建议控制在约 3 万字符以内）；正文还会每 2.5 秒自动上传一次，长文建议改用「保存」按钮。"
+          }
+        />
+      )}
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
         <div className="flex flex-col gap-4">

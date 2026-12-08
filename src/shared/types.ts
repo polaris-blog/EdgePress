@@ -28,6 +28,8 @@ export interface SiteSettings {
   og_image: string;
   /** Browser tab icon / theme header mark. Empty falls back to /favicon.svg. */
   site_favicon: string;
+  /** Records page views / article views. Off saves one D1 write per view. */
+  stats_enabled: boolean;
   cache_enabled: boolean;
   menu_json: MenuItem[];
   permalink_pattern: string;

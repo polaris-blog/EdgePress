@@ -10,6 +10,9 @@ export async function trackVisit(env: Env, path: string, postId?: number | null)
       `INSERT INTO stats_daily (date, path, views) VALUES (?, ?, 1)
        ON CONFLICT(date, path) DO UPDATE SET views = views + 1`,
     ).bind(date, cleanPath),
+    // Running lifetime total, incremented in the same batch so it can never
+    // drift from the daily rows (and survives the 400-day pruning).
+    env.DB.prepare("UPDATE stats_totals SET views = views + 1 WHERE id = 1"),
   ];
   if (postId) statements.push(env.DB.prepare("UPDATE posts SET views = views + 1 WHERE id = ?").bind(postId));
   // One batch = one round-trip for the fire-and-forget visit counter.
@@ -18,11 +21,15 @@ export async function trackVisit(env: Env, path: string, postId?: number | null)
 
 export async function getVisitStats(env: Env) {
   const [summary, series, top] = await Promise.all([
+    // One statement for both numbers: the lifetime total comes from the
+    // single-row counter (no full aggregate scan), and the daily fallback keeps
+    // pre-migration databases working.
     first<{ total: number; today: number }>(
       env.DB,
-      `SELECT COALESCE(SUM(views), 0) AS total,
-              COALESCE(SUM(CASE WHEN date = ? THEN views ELSE 0 END), 0) AS today
-       FROM stats_daily`,
+      `SELECT
+         COALESCE((SELECT views FROM stats_totals WHERE id = 1),
+                  (SELECT SUM(views) FROM stats_daily), 0) AS total,
+         COALESCE((SELECT SUM(views) FROM stats_daily WHERE date = ?), 0) AS today`,
       dayKey(),
     ),
     all<{ date: string; views: number }>(

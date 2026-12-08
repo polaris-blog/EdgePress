@@ -87,4 +87,27 @@ describe("query index coverage", () => {
     expect(() => db.exec(sql)).not.toThrow();
     db.close();
   });
+
+  it("seeds the lifetime counter from existing stats and stays idempotent", async () => {
+    const sqlite = (await import("node:sqlite").catch(() => null)) as {
+      DatabaseSync?: new (path: string) => SqliteDb;
+    } | null;
+    if (!sqlite?.DatabaseSync) return;
+
+    const db = new sqlite.DatabaseSync(":memory:");
+    db.exec(readFileSync("migrations/0001_init.sql", "utf8"));
+    db.exec(
+      `INSERT INTO stats_daily (date, path, views) VALUES
+       ('2026-01-01', '/', 10), ('2026-01-01', '/post/a', 5), ('2026-01-02', '/', 7)`,
+    );
+    const migration = readFileSync("migrations/0006_stats_totals.sql", "utf8");
+    db.exec(migration);
+    const read = () => (db.prepare("SELECT views FROM stats_totals WHERE id = 1").all()[0] as { views: number }).views;
+    expect(read()).toBe(22);
+
+    // Re-applying must not double the seeded value.
+    db.exec(migration);
+    expect(read()).toBe(22);
+    db.close();
+  });
 });

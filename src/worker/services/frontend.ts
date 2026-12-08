@@ -286,7 +286,15 @@ function shouldTrack(c: Ctx): boolean {
 function track(c: Ctx, path: string, postId?: number) {
   if (!shouldTrack(c)) return;
   try {
-    c.executionCtx.waitUntil(trackVisit(c.env, path, postId).catch(() => undefined));
+    c.executionCtx.waitUntil(
+      (async () => {
+        // `stats_enabled` lets a site stop paying D1 writes per page view (the
+        // Free plan's real ceiling). The settings read is memoised per isolate.
+        const settings = await getSettings(c.env).catch(() => null);
+        if (settings && settings.stats_enabled === false) return;
+        await trackVisit(c.env, path, postId);
+      })().catch(() => undefined),
+    );
   } catch {
     // no execution context (e.g. tests)
   }
