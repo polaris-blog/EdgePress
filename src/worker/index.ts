@@ -44,6 +44,12 @@ export default {
           await cleanOldStats(env);
           await cleanOldLogs(env);
           await run(env.DB, "DELETE FROM rate_limits WHERE expires_at < ?", new Date().toISOString());
+          // Refresh planner statistics once a day. Without them SQLite ignores
+          // the ordering indexes (e.g. idx_posts_updated) on large tables; the
+          // cost is a single extra scan, and failures must not break the cron.
+          if (new Date().getUTCHours() === 3) {
+            await run(env.DB, "ANALYZE").catch(() => undefined);
+          }
         } catch (error) {
           console.error("Scheduled maintenance failed", error);
         }

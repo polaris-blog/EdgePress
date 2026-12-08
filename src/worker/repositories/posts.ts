@@ -155,7 +155,9 @@ export async function listPublished(
     ),
     prepare(
       env.DB,
-      `${LIST_SELECT} ${join} WHERE ${whereSql} GROUP BY p.id ORDER BY p.featured DESC, p.published_at DESC LIMIT ? OFFSET ?`,
+      // GROUP BY is only needed when the tag join can fan out rows; without it
+      // the clause forces an extra temp B-tree pass over the candidate set.
+      `${LIST_SELECT} ${join} WHERE ${whereSql} ${join ? "GROUP BY p.id " : ""}ORDER BY p.featured DESC, p.published_at DESC LIMIT ? OFFSET ?`,
       ...params,
       perPage,
       pageOffset(page, perPage),

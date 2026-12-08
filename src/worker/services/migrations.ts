@@ -2,6 +2,7 @@ import initSql from "../../../migrations/0001_init.sql";
 import quickjsPluginsSql from "../../../migrations/0002_quickjs_plugins.sql";
 import tagLookupIndexSql from "../../../migrations/0003_tag_lookup_index.sql";
 import pluginStateSql from "../../../migrations/0004_plugin_state.sql";
+import queryIndexesSql from "../../../migrations/0005_query_indexes.sql";
 import type { Env } from "../types";
 import { nowIso } from "../lib/dates";
 import { splitSqlStatements } from "../lib/sql";
@@ -20,6 +21,7 @@ export const MIGRATIONS: Migration[] = [
   { id: "0002", name: "quickjs_plugins", sql: quickjsPluginsSql },
   { id: "0003", name: "tag_lookup_index", sql: tagLookupIndexSql },
   { id: "0004", name: "plugin_state", sql: pluginStateSql },
+  { id: "0005", name: "query_indexes", sql: queryIndexesSql },
 ];
 
 let schemaReady = false;
