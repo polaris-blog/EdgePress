@@ -501,28 +501,43 @@ export async function getRevision(env: Env, postId: number, revisionId: number) 
   );
 }
 
+/**
+ * Both neighbours in one statement: two parallel queries still cost two D1
+ * round-trips, and this runs for every uncached article page. Exported so the
+ * real SQL can be exercised against SQLite in tests.
+ */
+export const ADJACENT_POSTS_SQL = `SELECT * FROM (
+   SELECT 'prev' AS direction, title, slug FROM posts p
+   WHERE p.type = 'post' AND ${PUBLIC_CONDITION} AND p.published_at < ? AND p.id <> ?
+   ORDER BY p.published_at DESC LIMIT 1
+ )
+ UNION ALL
+ SELECT * FROM (
+   SELECT 'next' AS direction, title, slug FROM posts p
+   WHERE p.type = 'post' AND ${PUBLIC_CONDITION} AND p.published_at > ? AND p.id <> ?
+   ORDER BY p.published_at ASC LIMIT 1
+ )`;
+
 export async function getAdjacentPosts(env: Env, post: PostRecord) {
   const now = nowIso();
-  // Two independent lookups: run them together instead of paying two round-trips.
-  const [previous, next] = await Promise.all([
-    first<{ title: string; slug: string }>(
-      env.DB,
-      `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
-       AND p.published_at < ? AND p.id <> ? ORDER BY p.published_at DESC LIMIT 1`,
-      now,
-      post.published_at,
-      post.id,
-    ),
-    first<{ title: string; slug: string }>(
-      env.DB,
-      `SELECT title, slug FROM posts p WHERE type = 'post' AND ${PUBLIC_CONDITION}
-       AND p.published_at > ? AND p.id <> ? ORDER BY p.published_at ASC LIMIT 1`,
-      now,
-      post.published_at,
-      post.id,
-    ),
-  ]);
-  return { previous, next };
+  const rows = await all<{ direction: string; title: string; slug: string }>(
+    env.DB,
+    ADJACENT_POSTS_SQL,
+    now,
+    post.published_at,
+    post.id,
+    now,
+    post.published_at,
+    post.id,
+  );
+  const pick = (direction: "prev" | "next") =>
+    rows.find((row) => row.direction === direction) ?? null;
+  const previous = pick("prev");
+  const next = pick("next");
+  return {
+    previous: previous ? { title: previous.title, slug: previous.slug } : null,
+    next: next ? { title: next.title, slug: next.slug } : null,
+  };
 }
 
 export async function getRelatedPosts(env: Env, post: PostRecord, limit = 3): Promise<PostSummary[]> {
@@ -631,18 +646,25 @@ export async function searchPublished(env: Env, query: string, pageParam = 1, pe
     total = result.total;
     rows = result.rows;
   }
+  // Compile the highlight pattern once per search instead of once per result.
+  const pattern = highlightPattern(q);
   const items = (await attachTags(env, rows)).map((row) => ({
     ...row,
-    highlight: buildHighlight(row.excerpt || row.title, q),
+    highlight: buildHighlight(row.excerpt || row.title, pattern),
   }));
   return { items, page, perPage, total, totalPages: Math.max(1, Math.ceil(total / perPage)) };
 }
 
-function buildHighlight(text: string, query: string): string {
-  const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function highlightPattern(query: string): RegExp | null {
   const words = [...new Set(query.split(/\s+/).filter(Boolean))].slice(0, 5);
-  if (!words.length) return safe;
-  const pattern = new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  if (!words.length) return null;
+  return new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+}
+
+function buildHighlight(text: string, pattern: RegExp | null): string {
+  const safe = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  if (!pattern) return safe;
+  // A global RegExp passed to String#replace is stateless between calls.
   return safe.replace(pattern, "<mark>$1</mark>");
 }
 

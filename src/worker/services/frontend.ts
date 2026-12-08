@@ -65,8 +65,23 @@ export function postUrl(settings: SiteSettings, post: { type: string; slug: stri
   return pattern.replace("{slug}", encodeURIComponent(post.slug));
 }
 
+/**
+ * Called once per URL (up to 5000 sitemap entries, plus every RSS item), so the
+ * trailing-slash trim is a cheap string check instead of a regex replace.
+ */
 function absoluteUrl(siteUrl: string, path: string): string {
-  return `${siteUrl.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  const base = siteUrl.endsWith("/") ? siteUrl.slice(0, -1) : siteUrl;
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/**
+ * Timestamps coming from D1 are already ISO strings; re-parsing 5000 of them
+ * just to re-serialise the same value is pure allocation.
+ */
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+
+function isoLastmod(value: string): string {
+  return ISO_TIMESTAMP.test(value) ? value : new Date(value).toISOString();
 }
 
 interface Pagination {
@@ -566,13 +581,17 @@ export async function renderContentPreview(c: Ctx, id: number, preloaded?: PostR
 
 /** Month labels are pure functions of the month key; avoid re-formatting per row. */
 const monthLabels = new Map<string, string>();
+/** One formatter for all month labels: constructing it per month was ~200µs each. */
+const MONTH_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric",
+  month: "long",
+  timeZone: "UTC",
+});
 
 function monthLabel(month: string): string {
   const cached = monthLabels.get(month);
   if (cached) return cached;
-  const label = new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "long", timeZone: "UTC" }).format(
-    new Date(`${month}-01T00:00:00Z`),
-  );
+  const label = MONTH_FORMATTER.format(new Date(`${month}-01T00:00:00Z`));
   if (monthLabels.size > 240) monthLabels.clear();
   monthLabels.set(month, label);
   return label;
@@ -869,9 +888,7 @@ export async function renderSitemap(c: Ctx): Promise<Response> {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls
-  .map(
-    (entry) => `  <url><loc>${escapeHtml(entry.loc)}</loc><lastmod>${new Date(entry.lastmod).toISOString()}</lastmod></url>`,
-  )
+  .map((entry) => `  <url><loc>${escapeHtml(entry.loc)}</loc><lastmod>${isoLastmod(entry.lastmod)}</lastmod></url>`)
   .join("\n")}
 </urlset>`;
     return new Response(xml, {

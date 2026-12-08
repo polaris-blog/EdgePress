@@ -99,8 +99,11 @@ marked.use({
     },
     heading({ tokens, depth }) {
       const text = tokens.map((t) => t.raw).join("");
-      const id = slugify(stripHtml(marked.parseInline(text) as string));
-      return `<h${depth} id="${escapeHtml(id)}">${marked.parseInline(text) as string}</h${depth}>`;
+      // Parse the heading inline content once; it used to be parsed twice (id +
+      // body), doubling the inline tokenizer work for every heading.
+      const inline = marked.parseInline(text) as string;
+      const id = slugify(stripHtml(inline));
+      return `<h${depth} id="${escapeHtml(id)}">${inline}</h${depth}>`;
     },
     image({ href, title, text }) {
       return `<img src="${escapeHtml(href)}" alt="${escapeHtml(text ?? "")}"${title ? ` title="${escapeHtml(title)}"` : ""} loading="lazy" decoding="async" />`;

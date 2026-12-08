@@ -30,7 +30,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useToast } from "../components/useToast";
 import { api, ApiError } from "../lib/api";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatNumber } from "../lib/format";
 import type { Category, Post } from "../lib/types";
 
 interface EditorForm {
@@ -608,7 +608,7 @@ export function ContentEditorPage({ type }: { type: "post" | "page" }) {
                 />
               )}
               <div className="flex items-center gap-2 text-[11px] text-kumo-subtle">
-                <Badge variant="neutral">{form.content_md.length.toLocaleString()} 字符</Badge>
+                <Badge variant="neutral">{formatNumber(form.content_md.length)} 字符</Badge>
                 <Badge variant="neutral">{form.tags.length} 标签</Badge>
               </div>
             </div>

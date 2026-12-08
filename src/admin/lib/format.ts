@@ -1,25 +1,42 @@
+/**
+ * Intl formatters are expensive to construct and are used once per table cell,
+ * so they are created lazily once for the lifetime of the page instead of per
+ * call (a 20-row table used to build ~40 formatters).
+ */
+let dateFormatter: Intl.DateTimeFormat | null = null;
+let dateTimeFormatter: Intl.DateTimeFormat | null = null;
+let numberFormatter: Intl.NumberFormat | null = null;
+
+function dateFormat(): Intl.DateTimeFormat {
+  return (dateFormatter ??= new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }));
+}
+
+function dateTimeFormat(): Intl.DateTimeFormat {
+  return (dateTimeFormatter ??= new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }));
+}
+
 export function formatDate(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  return dateFormat().format(date);
 }
 
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return dateTimeFormat().format(date);
 }
 
 export function relativeTime(value: string | null | undefined): string {
@@ -45,7 +62,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatNumber(value: number): string {
-  return new Intl.NumberFormat("zh-CN").format(value ?? 0);
+  return (numberFormatter ??= new Intl.NumberFormat("zh-CN")).format(value ?? 0);
 }
 
 export const ROLE_LABELS: Record<string, string> = {

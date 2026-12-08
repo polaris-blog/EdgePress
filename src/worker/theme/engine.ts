@@ -481,6 +481,28 @@ function getPath(context: Record<string, unknown>, parts: (string | number)[]): 
   return current;
 }
 
+/**
+ * `Intl.DateTimeFormat` construction is one of the most expensive things a
+ * template can do: a comment list used to build one formatter per rendered
+ * date. Formatters are stateless, so they are cached per locale + style.
+ */
+const FORMATTER_LIMIT = 16;
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(style: "date" | "datetime", locale: string): Intl.DateTimeFormat {
+  const key = `${style}|${locale}`;
+  const cached = formatterCache.get(key);
+  if (cached) return cached;
+  const options: Intl.DateTimeFormatOptions =
+    style === "date"
+      ? { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }
+      : { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC" };
+  const created = new Intl.DateTimeFormat(locale, options);
+  if (formatterCache.size >= FORMATTER_LIMIT) formatterCache.clear();
+  formatterCache.set(key, created);
+  return created;
+}
+
 const FILTERS: Record<string, (value: unknown, args: unknown[]) => unknown> = {
   safe: (value) => value,
   escape: (value) => escapeHtml(value),
@@ -497,17 +519,13 @@ const FILTERS: Record<string, (value: unknown, args: unknown[]) => unknown> = {
     if (!value) return "";
     const date = new Date(String(value));
     if (Number.isNaN(date.getTime())) return "";
-    const locale = String(args[0] ?? "zh-CN");
-    return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" }).format(date);
+    return formatter("date", String(args[0] ?? "zh-CN")).format(date);
   },
   datetime: (value, args) => {
     if (!value) return "";
     const date = new Date(String(value));
     if (Number.isNaN(date.getTime())) return "";
-    const locale = String(args[0] ?? "zh-CN");
-    return new Intl.DateTimeFormat(locale, {
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC",
-    }).format(date);
+    return formatter("datetime", String(args[0] ?? "zh-CN")).format(date);
   },
   join: (value, args) => (Array.isArray(value) ? value.join(String(args[0] ?? ", ")) : String(value ?? "")),
   urlencode: (value) => encodeURIComponent(String(value ?? "")),

@@ -4,7 +4,7 @@
 <section class="hero-band is-banner">
   <div class="hero-banner" data-hero-carousel data-count="{{ theme.settings.heroImages | length }}">
     {% for image in theme.settings.heroImages %}
-    <img src="{{ image }}" alt="{{ site.title }}"{% if loop.index > 1 %} loading="lazy"{% endif %} data-hero-slide>
+    <img src="{{ image }}" alt="{{ site.title }}"{% if loop.first %} fetchpriority="high" decoding="async"{% else %} loading="lazy" decoding="async"{% endif %} data-hero-slide>
     {% endfor %}
     <div class="hero-banner-overlay">
       <div class="hero-banner-inner">

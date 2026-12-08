@@ -228,7 +228,9 @@ async function buildBackup(env: Env, version: string): Promise<BackupPayload> {
 
 settings.get("/export", async (c) => {
   const payload = await buildBackup(c.env, EDGEPRESS_VERSION);
-  return c.body(JSON.stringify(payload, null, 2), 200, {
+  // Compact JSON: pretty-printing is purely cosmetic for a machine-restored
+  // file, and it inflates both the string-building CPU and the download size.
+  return c.body(JSON.stringify(payload), 200, {
     "content-type": "application/json; charset=utf-8",
     "content-disposition": `attachment; filename="edgepress-backup-${new Date().toISOString().slice(0, 10)}.json"`,
     "cache-control": "no-store",
